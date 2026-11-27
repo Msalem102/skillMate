@@ -19,7 +19,7 @@ SkillMate helps students find classmates who can help them, and offer their own 
 |---|---|
 | 📄 Project document | [SkillMate.pdf](SkillMate.pdf) |
 | 🎨 Figma design file | [Open in Figma](https://www.figma.com/design/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=0-1&t=LEIDCBv7QUZdTlRO-1) |
-| ▶️ Interactive prototype | [Try the prototype](https://www.figma.com/proto/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=20-771&p=f&t=CJWwqpm3VwjwqpJl-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=20%3A739&show-proto-sidebar=1) |
+| ▶️ Interactive prototype | [Try the prototype](https://www.figma.com/proto/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=20-763&p=f&t=CcT8ElqK9YkYtrmx-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=20%3A739&show-proto-sidebar=1) |
 
 ---
 
