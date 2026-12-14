@@ -1,0 +1,435 @@
+part of '../main.dart';
+
+Widget stats(RowData p) {
+  final id = p['id'];
+  return panel(
+    col([
+      Row(
+        children: [
+          avatar(p, 65),
+          hgap,
+          Expanded(
+            child: col([
+              title(p['name'], 19),
+              sub("${p['department']} · ${p['year']}"),
+              Row(
+                children: [
+                  Icon(
+                    local ? Icons.person_outline : Icons.verified,
+                    color: blue,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: txt(
+                      local ? 'Demo student' : 'YTÜ email verified',
+                      12,
+                      FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ]),
+          ),
+        ],
+      ),
+      if (p['bio'] != '') ...[gap, sub(p['bio'], 13)],
+      gap,
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          for (final (a, b) in [
+            ('deals', p['completed'].toString()),
+            ('rating', store.rating(id)),
+            ('reviews', store.reviews(id).length.toString()),
+          ])
+            col([title(b, 16), sub(a)], center: true),
+        ],
+      ),
+    ]),
+  );
+}
+
+class Profile extends StatelessWidget {
+  const Profile(this.tab, {super.key});
+  final ValueChanged<int> tab;
+  @override
+  Widget build(BuildContext c) {
+    final p = store.profile(store.me);
+    final wallet = store.state['wallet'];
+    return scroll([
+      Row(
+        children: [
+          Expanded(child: title('My profile', 23)),
+          IconButton(
+            tooltip: 'Edit profile',
+            onPressed: () => go(c, const ProfileForm(edit: true)),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+        ],
+      ),
+      gap,
+      stats(p),
+      gap,
+      panel(
+        Row(
+          children: [
+            const Icon(Icons.schedule, color: Colors.white),
+            hgap,
+            Expanded(
+              child: col([
+                txt('Skill Hours', 16, FontWeight.w600, Colors.white),
+                txt(
+                  '${duration(wallet['available'])} available · ${duration(wallet['held'])} reserved',
+                  12,
+                  FontWeight.w400,
+                  Colors.white,
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white),
+          ],
+        ),
+        color: navy,
+        tap: () => go(c, const Wallet()),
+      ),
+      space,
+      title('My skills', 16),
+      gap,
+      for (final o
+          in store
+              .rows('offers')
+              .where((o) => o['owner'] == store.me && o['active'])) ...[
+        panel(
+          Row(
+            children: [
+              thumb(o, width: 56, height: 62),
+              hgap,
+              Expanded(
+                child: col([
+                  txt(o['title'], 14, FontWeight.w600),
+                  const SizedBox(height: 5),
+                  methods(o),
+                ]),
+              ),
+              txt('Edit', 13, FontWeight.w600, blue),
+            ],
+          ),
+          pad: 12,
+          tap: () => go(c, OfferForm(existing: o)),
+        ),
+        gap,
+      ],
+      button(
+        '+ Add another skill',
+        () => go(c, const OfferForm()),
+        outline: true,
+      ),
+      space,
+      for (final (s, i) in [
+        ('My requests', 1),
+        ('Messages', 3),
+        ('Privacy & safety', 4),
+      ]) ...[
+        panel(
+          Row(
+            children: [
+              Expanded(child: txt(s)),
+              art('1_2076_Chevron.svg', h: 15),
+            ],
+          ),
+          radius: 12,
+          tap: () => i < 4
+              ? tab(i)
+              : showDialog(
+                  context: c,
+                  builder: (d) => AlertDialog(
+                    title: title(s),
+                    content: const Text(
+                      'Other members can see your name, department, offers, samples and reviews. Only the two participants can read a deal and its messages. Keep private details out of public posts. Meet on campus in public spaces. SkillMate does not process money or guarantee payment.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(d),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+        const SizedBox(height: 6),
+      ],
+      gap,
+      button(
+        local ? 'Switch student' : 'Sign out',
+        store.busy ? null : () => store.leave(),
+        outline: true,
+      ),
+    ]);
+  }
+}
+
+class Wallet extends StatelessWidget {
+  const Wallet({super.key});
+  @override
+  Widget build(BuildContext c) => watch(() {
+    final wallet = store.state['wallet'];
+    return Scaffold(
+      appBar: bar('Skill Hours'),
+      body: scroll([
+        panel(
+          col([
+            txt('Available to spend', 14, FontWeight.w500, Colors.white),
+            txt(
+              duration(wallet['available']),
+              35,
+              FontWeight.w700,
+              Colors.white,
+            ),
+            txt(
+              '${duration(wallet['held'])} reserved in active deals',
+              13,
+              FontWeight.w400,
+              Colors.white,
+            ),
+          ]),
+          color: navy,
+        ),
+        gap,
+        panel(
+          txt(
+            'Earn time by helping someone. Spend it with any student. A reservation moves to the helper only after you both confirm completion.',
+            13,
+          ),
+          color: mint,
+        ),
+        space,
+        title('Activity'),
+        gap,
+        if (store.rows('movements').isEmpty)
+          empty('No activity yet', 'Offer a skill to start earning time.'),
+        for (final m in store.rows('movements')) ...[
+          Builder(
+            builder: (c) {
+              final d = m['deal'] == null ? null : store.deal(m['deal']);
+              final label = switch (m['kind']) {
+                'allocation' => 'Demo allocation',
+                'hold' => 'Reserved',
+                'release' => 'Returned',
+                _ => m['recipient'] == store.me ? 'Earned' : 'Spent',
+              };
+              return panel(
+                Row(
+                  children: [
+                    Expanded(
+                      child: col([
+                        title(label, 15),
+                        if (d != null) sub(d['terms']['title']),
+                        sub(dateLabel(m['created'])),
+                      ]),
+                    ),
+                    title(duration(m['minutes']), 16),
+                  ],
+                ),
+                tap: d == null ? null : () => go(c, DealPage(d['id'])),
+              );
+            },
+          ),
+          gap,
+        ],
+      ]),
+    );
+  });
+}
+
+class OfferDetail extends StatefulWidget {
+  const OfferDetail(this.id, {super.key});
+  final String id;
+  @override
+  State<OfferDetail> createState() => _OfferDetailState();
+}
+
+class _OfferDetailState extends State<OfferDetail> {
+  late final RowData o = store.offer(widget.id);
+  late final Future<List> photos = store
+      .call('samples', {'id': widget.id})
+      .then((v) => v as List);
+  @override
+  Widget build(BuildContext c) {
+    final p = store.profile(o['owner']), name = firstName(p);
+    return Scaffold(
+      appBar: bar(
+        "$name's profile",
+        actions: [
+          watch(
+            () => IconButton(
+              tooltip: 'Save offer',
+              onPressed: () => act(c, 'save', {
+                'id': o['id'],
+                'value': !store.saved(o['id']),
+              }),
+              icon: Icon(
+                store.saved(o['id']) ? Icons.favorite : Icons.favorite_outline,
+                color: navy,
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: button('Message', () async {
+                  final prior = store
+                      .rows('deals')
+                      .where(
+                        (d) =>
+                            d['offer'] == o['id'] && d['status'] != 'cancelled',
+                      )
+                      .firstOrNull;
+                  if (prior != null) {
+                    go(c, Chat(prior['id']));
+                  } else {
+                    go(c, Proposal(o, question: true));
+                  }
+                }, outline: true),
+              ),
+              hgap,
+              Expanded(
+                flex: 3,
+                child: button('Send request', () => go(c, Proposal(o))),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: scroll([
+        stats(p),
+        space,
+        title(o['title']),
+        gap,
+        txt(o['description'], 13, FontWeight.w400, muted),
+        gap,
+        sub('Estimated time · ${duration(o['minutes'])}'),
+        space,
+        title('Ways to work with $name', 15),
+        gap,
+        for (final m in o['modes']) ...[
+          panel(
+            Row(
+              children: [
+                badge(m),
+                hgap,
+                Expanded(
+                  child: txt(switch (m) {
+                    'swap' => 'Would like help with ${o['wanted']}.',
+                    'hours' => '${duration(o['minutes'])} from your wallet',
+                    'paid' => 'From ${money(o['price'])} · arranged directly',
+                    _ => 'No payment or swap needed',
+                  }, 12),
+                ),
+              ],
+            ),
+            pad: 12,
+            tap: () => go(c, Proposal(o, initial: m)),
+          ),
+          const SizedBox(height: 6),
+        ],
+        if (o['samples'] > 0 || o['art'] != '') ...[
+          space,
+          title('Previous work', 15),
+          gap,
+          FutureBuilder<List>(
+            future: photos,
+            builder: (_, s) {
+              if (s.hasError) return sub('Samples are unavailable.');
+              final images = <Widget>[
+                for (final data in s.data ?? [])
+                  Image.memory(
+                    base64Decode(data),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                  ),
+                if (o['art'] == 'poster') ...[
+                  art('1_281_ThumbPoster110X921.png', w: 110, h: 92),
+                  art('1_281_ThumbnailLogo.svg', w: 110, h: 92),
+                  art('1_281_ThumbnailSocial.svg', w: 110, h: 92),
+                ] else if (o['art'] != '')
+                  thumb(o),
+              ];
+              return SizedBox(
+                height: 94,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final image in images)
+                      GestureDetector(
+                        onTap: () => showDialog(
+                          context: c,
+                          builder: (ctx) => Dialog(
+                            child: Stack(
+                              children: [
+                                SizedBox(
+                                  width: 450,
+                                  height: 350,
+                                  child: InteractiveViewer(
+                                    child: FittedBox(child: image),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  icon: const Icon(Icons.close),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        child: Container(
+                          width: 108,
+                          margin: const EdgeInsets.only(right: 8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: image,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+        space,
+        title('Reviews', 15),
+        gap,
+        if (store.reviews(p['id']).isEmpty) sub('No reviews yet.'),
+        for (final r in store.reviews(p['id'])) ...[
+          panel(
+            col([
+              Row(
+                children: [
+                  Expanded(
+                    child: title(firstName(store.profile(r['author'])), 14),
+                  ),
+                  txt(
+                    '★' * (r['score'] as int),
+                    15,
+                    FontWeight.bold,
+                    Colors.orange,
+                  ),
+                ],
+              ),
+              gap,
+              txt(r['body'], 13),
+            ]),
+          ),
+          gap,
+        ],
+      ]),
+    );
+  }
+}

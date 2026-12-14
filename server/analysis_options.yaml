@@ -1,0 +1,7 @@
+analyzer:
+  exclude:
+    - node_modules/**
+    - .local/**
+linter:
+  rules:
+    curly_braces_in_flow_control_structures: true

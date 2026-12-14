@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Thumbnail / photo">
+<rect id="Background" width="64" height="64" rx="10" fill="#FFE8D9"/>
+<rect id="Camera body" x="12.8" y="19.2002" width="38.4" height="28.8" rx="8" fill="#FF6B3D"/>
+<circle id="Lens" cx="31.9999" cy="33.28" r="8.32" fill="white"/>
+<rect id="Camera top" x="24.3201" y="14.0801" width="15.36" height="6.4" rx="3" fill="#FF6B3D"/>
+</g>
+</svg>

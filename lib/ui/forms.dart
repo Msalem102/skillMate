@@ -1,0 +1,544 @@
+part of '../main.dart';
+
+mixin Inputs<T extends StatefulWidget> on State<T> {
+  final controls = <String, TextEditingController>{};
+  TextEditingController input(String name, [Object? value]) =>
+      controls.putIfAbsent(
+        name,
+        () => TextEditingController(text: value?.toString() ?? ''),
+      );
+  String value(String name) => input(name).text.trim();
+  int minutes(String name) => int.tryParse(value(name)) ?? 0;
+  int price() {
+    final text = value('price').replaceAll(',', '.');
+    if (!RegExp(r'^\d{1,7}(\.\d{1,2})?$').hasMatch(text)) return 0;
+    final cents = (double.parse(text) * 100).round();
+    return cents > 100000000 ? 0 : cents;
+  }
+
+  @override
+  void dispose() {
+    for (final c in controls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+}
+
+class ProfileForm extends StatefulWidget {
+  const ProfileForm({this.edit = false, super.key});
+  final bool edit;
+  @override
+  State<ProfileForm> createState() => _ProfileFormState();
+}
+
+class _ProfileFormState extends State<ProfileForm> with Inputs {
+  late final RowData p = widget.edit ? store.profile(store.me) : {};
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: widget.edit
+        ? bar('Edit profile')
+        : AppBar(title: const Text('Create your profile')),
+    body: scroll([
+      labelled(
+        'Full name',
+        field(input('name', p['name']), 'Full name', limit: 56),
+      ),
+      labelled(
+        'Department',
+        field(
+          input('department', p['department']),
+          'Your department',
+          limit: 64,
+        ),
+      ),
+      labelled(
+        'Year',
+        field(input('year', p['year']), 'e.g. 2nd year', limit: 20),
+      ),
+      labelled(
+        'About you',
+        field(
+          input('bio', p['bio']),
+          'What do you like to learn or teach?',
+          lines: 3,
+          limit: 360,
+        ),
+      ),
+      button('Save profile', () async {
+        if (value('name').length < 2 ||
+            value('department').length < 2 ||
+            value('year').isEmpty) {
+          toast(c, 'Add your name, department and year.');
+          return;
+        }
+        final id = await act(c, 'profile', {
+          for (final f in controls.keys) f: value(f),
+        });
+        if (c.mounted && id != null && widget.edit) Navigator.pop(c);
+      }),
+      if (!widget.edit)
+        TextButton(onPressed: store.leave, child: const Text('Sign out')),
+    ]),
+  );
+}
+
+class OfferForm extends StatefulWidget {
+  const OfferForm({super.key, this.existing});
+  final RowData? existing;
+  @override
+  State<OfferForm> createState() => _OfferFormState();
+}
+
+class _OfferFormState extends State<OfferForm> with Inputs {
+  late final RowData o = widget.existing ?? {};
+  late String category = o['category'] ?? 'Design';
+  late final modes = Set<String>.from(o['modes'] ?? ['swap']);
+  List<String> images = [];
+  bool loading = false;
+  @override
+  void initState() {
+    super.initState();
+    if ((o['samples'] ?? 0) > 0) load();
+  }
+
+  Future<void> load() async {
+    loading = true;
+    try {
+      images = List<String>.from(await store.call('samples', {'id': o['id']}));
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'Could not load samples. Reopen to edit.');
+        Navigator.pop(context);
+      }
+      return;
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> add() async {
+    try {
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 950,
+        maxHeight: 950,
+        imageQuality: 72,
+      );
+      if (x == null) return;
+      if (await x.length() > 400000) {
+        throw 'Choose a smaller photo (under 400 KB).';
+      }
+      final bytes = await x.readAsBytes();
+      if (mounted) setState(() => images.add(base64Encode(bytes)));
+    } catch (e) {
+      if (mounted) {
+        toast(context, e is String ? e : 'Could not open the image.');
+      }
+    }
+  }
+
+  Future<void> save() async {
+    if (value('title').length < 3 ||
+        value('description').length < 5 ||
+        modes.isEmpty ||
+        minutes('minutes') < 1 ||
+        minutes('minutes') > 1440 ||
+        (modes.contains('paid') && price() <= 0) ||
+        (modes.contains('swap') && value('wanted').isEmpty)) {
+      toast(
+        context,
+        'Add a title, description, method and valid terms. Use 1–1440 minutes.',
+      );
+      return;
+    }
+    final id = await act(context, 'offer', {
+      if (o.isNotEmpty) 'id': o['id'],
+      'category': category,
+      'modes': modes.toList(),
+      'images': images,
+      'minutes': minutes('minutes'),
+      'title': value('title'),
+      'description': value('description'),
+      'price': modes.contains('paid') ? price() : 0,
+      'wanted': value('wanted'),
+    });
+    if (mounted && id != null) {
+      toast(context, 'Your skill is published.');
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: bar(o.isEmpty ? 'Offer a skill' : 'Edit your skill'),
+    body: scroll([
+      labelled(
+        'What can you help with?',
+        field(
+          input('title', o['title']),
+          'Video editing (Reels, TikTok)',
+          limit: 80,
+        ),
+      ),
+      labelled(
+        'Category',
+        Wrap(
+          spacing: 6,
+          runSpacing: 7,
+          children: [
+            for (final cat in categories)
+              pill(cat, category == cat, () => setState(() => category = cat)),
+          ],
+        ),
+      ),
+      labelled(
+        'Description',
+        field(
+          input('description', o['description']),
+          'Describe what you can offer',
+          lines: 3,
+          limit: 600,
+        ),
+      ),
+      title('How do you want to be paid back?', 15),
+      sub('Choose one or more ways to work.'),
+      gap,
+      for (final m in labels.keys) ...[
+        panel(
+          Row(
+            children: [
+              Icon(
+                modes.contains(m) ? Icons.check_circle : Icons.circle_outlined,
+                color: modes.contains(m) ? green : muted,
+              ),
+              hgap,
+              badge(m),
+            ],
+          ),
+          outline: modes.contains(m) ? green : line,
+          pad: 13,
+          radius: 15,
+          tap: () => setState(() {
+            if (!modes.remove(m)) modes.add(m);
+          }),
+        ),
+        const SizedBox(height: 7),
+      ],
+      gap,
+      if (modes.contains('swap'))
+        labelled(
+          'What would you like in return?',
+          field(
+            input('wanted', o['wanted']),
+            'Poster design, photography',
+            limit: 150,
+          ),
+        ),
+      if (modes.contains('paid'))
+        labelled(
+          'Starting price in Turkish lira',
+          field(input('price', (o['price'] ?? 0) / 100), '300', number: true),
+        ),
+      labelled(
+        'Estimated time in minutes',
+        field(input('minutes', o['minutes'] ?? 60), '60', number: true),
+      ),
+      title('Work samples', 15),
+      sub('Optional · up to 4 images, 400 KB each'),
+      gap,
+      Wrap(
+        spacing: 7,
+        runSpacing: 6,
+        children: [
+          for (int i = 0; i < images.length; i++)
+            Stack(
+              children: [
+                Image.memory(
+                  base64Decode(images[i]),
+                  width: 84,
+                  height: 84,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                ),
+                IconButton.filled(
+                  onPressed: () => setState(() => images.removeAt(i)),
+                  icon: const Icon(Icons.close, size: 16),
+                ),
+              ],
+            ),
+          if (images.length < 4 && !loading)
+            IconButton.outlined(
+              onPressed: add,
+              tooltip: 'Add photo',
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+            ),
+        ],
+      ),
+      space,
+      button(
+        o.isEmpty ? 'Publish my skill' : 'Save changes',
+        loading ? null : save,
+      ),
+      if (o.isNotEmpty)
+        TextButton(
+          onPressed: () async {
+            if (!await confirm(
+                  c,
+                  'Archive this offer? Existing deals stay available.',
+                  'Archive',
+                ) ||
+                !c.mounted) {
+              return;
+            }
+            final result = await act(c, 'archive', {'id': o['id']});
+            if (result != null && c.mounted) Navigator.pop(c);
+          },
+          child: const Text('Archive skill'),
+        ),
+    ]),
+  );
+}
+
+class Proposal extends StatefulWidget {
+  const Proposal(
+    this.offer, {
+    super.key,
+    this.existing,
+    this.initial,
+    this.question = false,
+  });
+  final RowData offer;
+  final RowData? existing;
+  final String? initial;
+  final bool question;
+  @override
+  State<Proposal> createState() => _ProposalState();
+}
+
+class _ProposalState extends State<Proposal> with Inputs {
+  late final RowData o = widget.offer, t = widget.existing?['terms'] ?? {};
+  late String mode =
+      widget.initial ??
+      (o['modes'].contains(t['mode']) ? t['mode'] : o['modes'].first);
+  bool preview = false;
+  RowData terms() => {
+    'mode': mode,
+    'give': value('give'),
+    'description': value('description'),
+    'minutes': minutes('minutes'),
+    'effort': mode == 'swap' ? minutes('effort') : 60,
+    'price': mode == 'paid' ? price() : 0,
+    'deadline': value('deadline'),
+    'place': value('place'),
+    'title': t['title'] ?? o['title'],
+  };
+  Future<void> submit() async {
+    if (!preview) {
+      if (value('description').length < 3 ||
+          value('deadline').isEmpty ||
+          value('place').isEmpty ||
+          minutes('minutes') < 1 ||
+          minutes('minutes') > 1440 ||
+          (mode == 'paid' && price() < 1) ||
+          (mode == 'swap' &&
+              (value('give').length < 2 ||
+                  minutes('effort') < 1 ||
+                  minutes('effort') > 1440))) {
+        toast(
+          context,
+          'Complete the terms. Use 1–1440 minutes for each time estimate.',
+        );
+        return;
+      }
+      setState(() => preview = true);
+      return;
+    }
+    final edit = widget.existing;
+    final id = await act(context, edit == null ? 'request' : 'revise', {
+      ...terms(),
+      'offer': o['id'],
+      'approve': !widget.question,
+      if (edit != null) ...{'id': edit['id'], 'revision': edit['revision']},
+    });
+    if (!mounted || id == null) return;
+    if (edit != null) {
+      Navigator.pop(context);
+      return;
+    }
+    if (store.rows('deals').any((d) => d['id'] == id)) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => widget.question ? Chat(id) : DealPage(id),
+        ),
+      );
+    } else {
+      toast(context, 'Request saved. Refresh Requests to see it.');
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final name = firstName(
+      widget.existing == null
+          ? store.profile(o['owner'])
+          : store.peer(widget.existing!),
+    );
+    final isHelper = widget.existing?['helper'] == store.me;
+    return Scaffold(
+      appBar: bar(
+        preview
+            ? 'Review the deal'
+            : widget.existing != null
+            ? 'Suggest changes'
+            : widget.question
+            ? 'Message $name'
+            : 'Request from $name',
+      ),
+      body: scroll([
+        Center(child: sub('Step ${preview ? 2 : 1} of 2')),
+        gap,
+        LinearProgressIndicator(
+          value: preview ? 1 : .5,
+          backgroundColor: line,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        space,
+        if (preview) ...[
+          Summary(terms(), isHelper, name),
+          space,
+          sub(
+            widget.question
+                ? 'This opens a request and a private chat. Neither student has agreed yet.'
+                : 'You are approving these terms. The deal starts only when both students agree.',
+          ),
+          gap,
+          button(
+            widget.question
+                ? 'Open conversation'
+                : widget.existing != null
+                ? 'Send revised terms'
+                : 'Agree and send request',
+            submit,
+          ),
+          TextButton(
+            onPressed: () => setState(() => preview = false),
+            child: const Text('Edit details'),
+          ),
+        ] else ...[
+          title(o['title']),
+          gap,
+          labelled(
+            widget.question
+                ? 'Your question'
+                : isHelper
+                ? 'What will you provide?'
+                : 'What do you need?',
+            field(
+              input('description', t['description']),
+              'Describe the task',
+              lines: 3,
+              limit: 300,
+            ),
+          ),
+          title('How would you like to work?', 15),
+          gap,
+          for (final m in o['modes']) ...[
+            panel(
+              Row(
+                children: [
+                  art(
+                    mode == m ? '1_367_RadioOn.svg' : '1_367_RadioOff.svg',
+                    w: 22,
+                    h: 22,
+                  ),
+                  hgap,
+                  Expanded(
+                    child: col([
+                      title(labels[m]!, 14),
+                      sub(switch (m) {
+                        'swap' => 'Exchange skills directly',
+                        'hours' => 'Spend credits earned from any student',
+                        'paid' =>
+                          'From ${money(o['price'])} · arrange directly',
+                        _ => 'No payment or exchange',
+                      }),
+                    ]),
+                  ),
+                ],
+              ),
+              pad: 13,
+              radius: 16,
+              outline: mode == m ? green : line,
+              tap: () => setState(() => mode = m),
+            ),
+            const SizedBox(height: 8),
+          ],
+          gap,
+          if (mode == 'swap') ...[
+            labelled(
+              isHelper
+                  ? 'What do you want in return?'
+                  : 'What can you offer $name?',
+              field(
+                input('give', t['give']),
+                o['wanted'] == '' ? 'A skill in return' : o['wanted'],
+                limit: 120,
+              ),
+            ),
+            labelled(
+              'Requester’s effort in minutes',
+              field(input('effort', t['effort'] ?? 60), '60', number: true),
+            ),
+          ],
+          if (mode == 'paid')
+            labelled(
+              'Price in Turkish lira',
+              field(
+                input(
+                  'price',
+                  (t['mode'] == 'paid' ? t['price'] : o['price']) / 100,
+                ),
+                '300',
+                number: true,
+              ),
+            ),
+          if (mode == 'hours') ...[
+            sub(
+              'Requester reserves this amount on agreement. You have ${duration(store.state['wallet']['available'])} available.',
+            ),
+            gap,
+          ],
+          labelled(
+            mode == 'hours'
+                ? 'Skill Minutes to transfer'
+                : 'Helper’s effort in minutes',
+            field(
+              input('minutes', t['minutes'] ?? o['minutes']),
+              '60',
+              number: true,
+            ),
+          ),
+          labelled(
+            'When?',
+            field(
+              input('deadline', t['deadline']),
+              'e.g. Friday by 4 pm',
+              limit: 80,
+            ),
+          ),
+          labelled(
+            'Where?',
+            field(
+              input('place', t['place'] ?? 'Online'),
+              'Location or online',
+              limit: 80,
+            ),
+          ),
+          button('Next: review the deal', submit),
+        ],
+      ]),
+    );
+  }
+}

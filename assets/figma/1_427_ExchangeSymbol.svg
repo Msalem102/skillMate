@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Exchange symbol">
+<circle id="Circle" cx="16" cy="16" r="16" fill="#2C3A67"/>
+<g id="Swap icon">
+<path id="Arrow right" d="M11.5 13H20.5M17.5 16L20.5 13L17.5 10" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Arrow left" d="M20.5 19H11.5M14.5 22L11.5 19L14.5 16" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</svg>
