@@ -279,109 +279,283 @@ class Login extends StatefulWidget {
   State<Login> createState() => _LoginState();
 }
 
+enum _Step { signup, confirm, login }
+
 class _LoginState extends State<Login> {
-  final email = TextEditingController(), code = TextEditingController();
-  bool sent = false, waiting = false;
-  String? error;
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final code = TextEditingController();
+  _Step step = _Step.signup;
+  bool waiting = false, reveal = false;
+  String? error, notice;
+
   @override
   void dispose() {
     email.dispose();
+    password.dispose();
     code.dispose();
     super.dispose();
   }
 
-  Future<void> login([int? n]) async {
+  void showStep(_Step next) {
+    setState(() {
+      step = next;
+      error = notice = null;
+      password.clear();
+      code.clear();
+      reveal = false;
+    });
+  }
+
+  Future<void> run(Future<void> Function() action) async {
+    if (waiting) return;
     setState(() {
       waiting = true;
-      error = null;
+      error = notice = null;
     });
     try {
-      if (local) {
-        await store.enter(n);
-        return;
-      }
-      final auth = Supabase.instance.client.auth;
-      final addr = email.text.trim().toLowerCase();
-      if (!RegExp(r'^[^@\s]+@std\.yildiz\.edu\.tr$').hasMatch(addr)) {
-        throw 'Enter your YTÜ student email.';
-      }
-      if (!sent) {
-        await auth.signInWithOtp(email: addr);
-        sent = true;
-      } else {
-        await auth.verifyOTP(
-          email: addr,
-          token: code.text.trim(),
-          type: OtpType.email,
-        );
-        await store.enter();
-      }
+      await action();
     } catch (e) {
-      error = humanError(e);
+      if (mounted) error = humanError(e);
     } finally {
       if (mounted) setState(() => waiting = false);
     }
   }
 
+  Future<void> google() async {
+    final launched = await store.client!.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: kIsWeb
+          ? Uri.base.resolve('.').toString()
+          : 'app.skillmate.skillmate://login-callback/',
+    );
+    if (!launched) throw 'Couldn’t open Google. Please try again.';
+  }
+
+  String get address => email.text.trim();
+
+  Future<void> submit() async {
+    final auth = store.client!.auth;
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(address)) {
+      throw 'Enter a valid email address.';
+    }
+    switch (step) {
+      case _Step.signup:
+        if (password.text.length < 8) {
+          throw 'Use at least 8 characters for your SkillMate password.';
+        }
+        final result = await auth.signUp(
+          email: address,
+          password: password.text,
+        );
+        if (mounted && result.session == null) showStep(_Step.confirm);
+      case _Step.confirm:
+        if (code.text.trim().isEmpty) throw 'Enter the code from your email.';
+        await auth.verifyOTP(
+          email: address,
+          token: code.text.trim(),
+          type: OtpType.email,
+        );
+      case _Step.login:
+        if (password.text.isEmpty) throw 'Enter your SkillMate password.';
+        try {
+          await auth.signInWithPassword(
+            email: address,
+            password: password.text,
+          );
+        } on AuthException catch (e) {
+          if (e.code != 'email_not_confirmed') rethrow;
+          if (mounted) {
+            showStep(_Step.confirm);
+            notice = 'Use the code from signup or request a new one.';
+          }
+        }
+    }
+  }
+
+  Future<void> resend() async {
+    await store.client!.auth.resend(email: address, type: OtpType.signup);
+    if (!mounted) return;
+    code.clear();
+    notice = 'Check your inbox for a new code.';
+  }
+
   @override
-  Widget build(BuildContext c) => Scaffold(
-    body: SafeArea(
-      child: scroll([
-        space,
-        Center(child: art('20_1280_Mark.svg', w: 60, h: 44)),
-        space,
-        Center(
-          child: title(local ? 'Choose a student' : 'Welcome to SkillMate', 25),
-        ),
-        gap,
-        Text(
-          local
-              ? 'Local demo • Fictional student accounts\nSwitch students in Profile to try both sides.'
-              : 'Use your YTÜ student email to sign up or log in.',
-          style: style(14, c: muted),
-          textAlign: TextAlign.center,
-        ),
-        space,
-        if (waiting) const LinearProgressIndicator(),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: txt(error!, 14, FontWeight.w500, Colors.red.shade800),
-          ),
-        if (local)
-          for (int i = 0; i < fixtures.length; i++) ...[
-            panel(
-              Row(
-                children: [
-                  avatar({'name': fixtures[i], 'color': i}),
-                  hgap,
-                  Expanded(child: title(fixtures[i], 15)),
-                  art('1_2076_Chevron.svg', h: 14),
-                ],
-              ),
-              tap: waiting ? null : () => login(i + 1),
-            ),
-            gap,
-          ]
-        else ...[
-          if (sent) ...[
-            sub('Enter the code sent to ${email.text}'),
-            gap,
-            field(code, 'Email code', number: true),
-          ] else
-            field(email, 'name@std.yildiz.edu.tr'),
+  Widget build(BuildContext c) {
+    final signup = step == _Step.signup;
+    final confirm = step == _Step.confirm;
+    final heading = local
+        ? 'Choose a student'
+        : switch (step) {
+            _Step.signup => 'Join SkillMate',
+            _Step.confirm => 'Check your email',
+            _Step.login => 'Welcome back',
+          };
+    return Scaffold(
+      body: SafeArea(
+        child: scroll([
           space,
-          button(
-            sent ? 'Verify and continue' : 'Send a sign-in code',
-            waiting ? null : login,
-          ),
-          if (sent)
-            TextButton(
-              onPressed: () => setState(() => sent = false),
-              child: const Text('Change email or resend'),
+          Center(child: art('20_1280_Mark.svg', w: 60, h: 44)),
+          space,
+          Center(child: title(heading, 25)),
+          gap,
+          if (local) ...[
+            Text(
+              'Local demo • Fictional student accounts\nSwitch students in Profile to try both sides.',
+              style: style(14, c: muted),
+              textAlign: TextAlign.center,
             ),
-        ],
-      ]),
-    ),
-  );
+            space,
+            for (int i = 0; i < fixtures.length; i++) ...[
+              panel(
+                Row(
+                  children: [
+                    avatar({'name': fixtures[i], 'color': i}),
+                    hgap,
+                    Expanded(child: title(fixtures[i], 15)),
+                    art('1_2076_Chevron.svg', h: 14),
+                  ],
+                ),
+                tap: waiting ? null : () => run(() => store.enter(i + 1)),
+              ),
+              gap,
+            ],
+          ] else if (confirm) ...[
+            Text(
+              'Enter the confirmation code sent to $address.',
+              style: style(14, c: muted),
+              textAlign: TextAlign.center,
+            ),
+            space,
+            labelled(
+              'Email code',
+              TextField(
+                controller: code,
+                enabled: !waiting,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                keyboardType: TextInputType.number,
+                onSubmitted: (_) => run(submit),
+                decoration: const InputDecoration(hintText: 'Enter code'),
+              ),
+            ),
+          ] else ...[
+            space,
+            OutlinedButton.icon(
+              onPressed: waiting ? null : () => run(google),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+                backgroundColor: const Color(0xfff2f2f2),
+                foregroundColor: const Color(0xff1f1f1f),
+                side: const BorderSide(color: Color(0xff747775)),
+              ),
+              icon: Image.asset(
+                'assets/google-signin.png',
+                width: 40,
+                height: 40,
+              ),
+              label: const Text('Continue with Google'),
+            ),
+            space,
+            Row(
+              children: [
+                const Expanded(child: Divider()),
+                hgap,
+                sub('or use email', 14),
+                hgap,
+                const Expanded(child: Divider()),
+              ],
+            ),
+            space,
+            AutofillGroup(
+              child: col([
+                labelled(
+                  'Email address',
+                  TextField(
+                    controller: email,
+                    enabled: !waiting,
+                    autocorrect: false,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(
+                      hintText: 'you@example.com',
+                    ),
+                  ),
+                ),
+                labelled(
+                  'SkillMate password',
+                  TextField(
+                    controller: password,
+                    enabled: !waiting,
+                    obscureText: !reveal,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    autofillHints: [
+                      signup
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password,
+                    ],
+                    onSubmitted: (_) => run(submit),
+                    decoration: InputDecoration(
+                      hintText: signup
+                          ? 'At least 8 characters'
+                          : 'Enter your password',
+                      suffixIcon: IconButton(
+                        tooltip: reveal ? 'Hide password' : 'Show password',
+                        icon: Icon(
+                          reveal ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () => setState(() => reveal = !reveal),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ],
+          if (waiting) const LinearProgressIndicator(),
+          if (error != null || notice != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: txt(
+                error ?? notice!,
+                14,
+                FontWeight.w500,
+                error == null ? navy : Colors.red.shade800,
+              ),
+            ),
+          if (!local) ...[
+            button(switch (step) {
+              _Step.signup => 'Create account',
+              _Step.confirm => 'Verify and continue',
+              _Step.login => 'Sign in',
+            }, waiting ? null : () => run(submit)),
+            gap,
+            if (confirm) ...[
+              TextButton(
+                onPressed: waiting ? null : () => run(resend),
+                child: const Text('Resend code'),
+              ),
+              TextButton(
+                onPressed: waiting ? null : () => showStep(_Step.signup),
+                child: const Text('Change email'),
+              ),
+            ],
+            TextButton(
+              onPressed: waiting
+                  ? null
+                  : () => showStep(
+                      step == _Step.login ? _Step.signup : _Step.login,
+                    ),
+              child: Text(
+                step == _Step.login
+                    ? 'New to SkillMate? Create account'
+                    : 'Already have an account? Sign in',
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
 }

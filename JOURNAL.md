@@ -77,3 +77,70 @@ The web build also warned about Cupertino icons. I included the Cupertino icon f
 ## 14 December 2026 · Local demo verification
 
 The assistant ran `./run-demo.sh` with the existing web build and verified the welcome screen at `http://127.0.0.1:8787/`. A read-only `state` request to the local Dart server for demo student 1 returned six profiles and Mohamed Salem’s wallet. No app code changed. This check did not exercise hosted Supabase authentication.
+
+## 14 December 2026 · Personal signup and Google sign-in
+
+Mohamed chose Google signup and an email/password alternative with a confirmation code before profile setup. The assistant implemented both hosted paths, allowing Gmail and other personal email addresses. The Flutter app listens for a Supabase session, handles an existing session on startup and loads the same profile check for both paths. Android and iOS register the Google return link. The Google icon comes from [Google's sign-in assets](https://developers.google.com/identity/branding-guidelines).
+
+The assistant changed PostgreSQL to require a confirmed, nonempty email, removed the unconditional YTÜ profile claim and kept the local fictional picker separate. Optional university verification is still pending. The existing profile form still requires a department and year.
+
+The first simulated signups reached a failed data load because the HTTP test response omitted its request. Attaching the request and initializing the test client outside Flutter's simulated clock fixed the test setup. The assistant verified six Flutter tests, including Google callback simulation, incorrect and resent email codes and returning password login. All 29 PostgreSQL checks passed on a disposable local database, including profile creation and rejection of unconfirmed users. Flutter analysis was clean. A separate web release compiled with placeholder settings. The iOS property list and Android manifest parsed successfully. The assistant rendered three screens with fictional data under build/.
+
+No cloud changes, real sign-in, email delivery, device testing or GitHub publishing took place. Follow [the hosted setup](docs/hosting.md) for a live trial. Email confirmation must remain enabled.
+
+## 14 December 2026 · Hosted development database
+
+Mohamed signed in to Supabase and requested a live Gmail signup test. The assistant created the free SkillMate organization and SkillMate Dev project in Europe. Supabase generated the database password. The assistant did not retain a copy. The assistant applied the hosted schema without fixtures, explicitly revoked anonymous execution of public.skillmate and checked all 11 private tables have row-level security. The installed function permits authenticated callers and denies anonymous callers. The baseline returned zero accounts, confirmed emails, profiles and wallets.
+
+The assistant set the project's minimum password length to eight and Site URL to http://127.0.0.1:8790/. The ignored .env.supabase-dev.json contains only the URL and publishable key. On this Mac, run `flutter build web --release --no-pub --no-web-resources-cdn --output=build/skillmate-dev --dart-define-from-file=.env.supabase-dev.json` in skillmate/ after source changes. Serve the build using `python3 -m http.server 8790 --bind 127.0.0.1 --directory build/skillmate-dev`. The existing demo on 8787 remains independent.
+
+The assistant opened the hosted signup form and verified the public Auth settings returned HTTP 200, signup allowed and confirmation required. Google OAuth remains disabled. The project team account uses a university address. Default email delivery is restricted to project members and the dashboard requires custom SMTP to edit the confirmation template. At this checkpoint no Gmail signup or email delivery had been performed.
+
+## 15 December 2026 · Email verification through Resend
+
+### Decision and responsibilities
+
+Mohamed chose personal email registration with a SkillMate password and an emailed confirmation code. He signed in to Resend using the personal mailbox chosen for this test. The assistant configured email delivery in the development project. These are hosted settings. Cloning the Flutter repository alone does not reproduce them.
+
+The Supabase team account uses a university address. Its [default email service](https://supabase.com/docs/guides/auth/auth-smtp) restricts delivery to project team members. The dashboard also required a custom sender to edit the signup template. Adding a student as a project administrator just to receive a code would give them access unrelated to signup.
+
+### Division of work
+
+- [Flutter](lib/ui/welcome.dart) collects the email and SkillMate password. It calls Supabase Auth to register, then submits the code the user enters.
+- Supabase Auth manages the account and checks the code. Resend delivers the message over SMTP, the protocol used to send email. The assistant created a sending-only Resend key and configured it in Supabase Auth. The key stays out of Flutter, source control and this journal. The dashboard retained the configured host and port after a reload.
+- [PostgreSQL](server/sql/40_api.sql) checks the signed-in account and its confirmation time before allowing access. A verified account without a profile receives just its ID. Saving the form creates the profile and a zero-balance wallet linked to that ID. Email confirmation alone does not establish university enrollment.
+
+### Scope of the trial
+
+[Resend's test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) limits delivery to the Resend account owner's address. A verified sending domain is needed before inviting other students. The sending-only key covers all domains because no narrower domain was available. Review its scope before adding production domains. This trial exercises email and password signup. Google sign-in requires separate configuration.
+
+Before the live trial, the project contained zero accounts, confirmed addresses, profiles and wallets. The [hosting guide](docs/hosting.md) describes the project prerequisites.
+
+### How the confirmation code reaches Flutter
+
+The original **Confirm sign up** template used `{{ .ConfirmationURL }}`, so it would have sent a link. SkillMate asks the user to type a code. The assistant changed the template to display `{{ .Token }}` and set the subject to “Your SkillMate confirmation code”. The template still showed the code placeholder after reload. The administrator does not supply an actual code. Supabase generates one for the request and checks it when Flutter calls `verifyOTP`.
+
+### How to demonstrate the database changes
+
+Run this read-only query in the development project's SQL editor at each step. The left joins keep a newly registered account visible while it has no profile or wallet. Counting the confirmation timestamp excludes accounts where that field is still empty. The query returns counts so a classroom demonstration can avoid displaying personal addresses or credentials.
+
+```sql
+select count(u.id) as accounts,
+       count(u.email_confirmed_at) as confirmed_emails,
+       count(p.id) as profiles,
+       count(w.owner) as wallets
+from auth.users u
+left join sm.profiles p on p.id = u.id
+left join sm.wallets w on w.owner = u.id;
+```
+
+| Stage in an otherwise empty development project | Accounts | Confirmed emails | Profiles | Wallets | Evidence |
+|---|---:|---:|---:|---:|---|
+| Before signup | 0 | 0 | 0 | 0 | Observed in Supabase on 15 December |
+| After submitting a new account | 1 | 0 | 0 | 0 | Observed in Supabase on 15 December |
+| After entering the correct code, before saving | 1 | 1 | 0 | 0 | Expected from the code, not measured separately |
+| After saving the profile | 1 | 1 | 1 | 1 | Observed in Supabase on 15 December |
+
+Mohamed confirmed that the signup code arrived in his personal Gmail inbox. Before he entered it, the assistant reran the query in SkillMate Dev. The account count increased from zero to one, while the count of nonempty email confirmation timestamps stayed at zero. This shows that Supabase stored the account before verifying mailbox ownership. No profile or wallet existed at that point. This delivery test covers the Resend account owner's mailbox only.
+
+At the next read-only check, all four counts were one. The confirmation timestamp belongs to the existing account. The two joins show that the profile ID and the wallet owner both match that account ID. These are three linked rows and one confirmation field. The assistant did not observe the interval between confirmation and profile saving. The query measures the presence of a wallet, not its balance.

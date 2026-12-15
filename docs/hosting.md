@@ -13,13 +13,20 @@ mkdir -p build
 
 Apply the generated file in a fresh Supabase project's SQL editor as the project database owner. Its transaction installs the private `sm` schema and the authenticated `public.skillmate(action, payload)` entry point. The script deliberately excludes `00_demo_identity.sql` and `90_demo.sql`. Those two scripts are for the local runner only. Never apply the whole SQL directory to Supabase. The application expects Supabase's own auth.users and auth.uid().
 
-Keep `sm` out of the Data API's exposed schemas. The public function obtains the caller ID from the session and checks the confirmed YTÜ mailbox on every call. Raw tables have row security enabled without client access policies. The function runs with owner rights, so its checks are essential. No privileged key belongs in a build. See [Supabase database function permissions](https://supabase.com/docs/guides/database/functions) and [API access controls](https://supabase.com/docs/guides/api/securing-your-api).
+Keep `sm` out of the Data API's exposed schemas. The public function obtains the caller ID from the session and checks for a confirmed, nonempty email address on every call. Raw tables have row security enabled without client access policies. The function runs with owner rights, so its checks are essential. No privileged key belongs in a build. See [Supabase database function permissions](https://supabase.com/docs/guides/database/functions) and [API access controls](https://supabase.com/docs/guides/api/securing-your-api).
 
-## 2. Set up university email
+## 2. Configure Google and email signup
 
-Enable email authentication with confirmation required. Configure the passwordless email template to deliver the one-time code with `{{ .Token }}`. Check a new registration and a returning sign-in. Set a custom SMTP provider for ordinary student addresses, then verify delivery and resend limits. See [email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless) and [SMTP restrictions](https://supabase.com/docs/guides/auth/auth-smtp).
+Personal addresses, including Gmail, are supported. Remove any university-only signup hook from the development project. University verification is a separate future feature. If you already installed the original schema, apply the updated [API functions and grants](../server/sql/40_api.sql) to the development database before testing.
 
-The client and RPC check the [student email domain](https://bilgi.yildiz.edu.tr/). Verified email demonstrates mailbox control only. For a pilot, also configure a [Before User Created hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) to reject non-campus addresses before signup. Without that hook an outsider could create an Auth record, but the database function still denies application access. Test an unconfirmed mailbox and a changed email.
+1. Enable new signups and the email provider in Supabase Auth. **Keep Confirm email enabled** and set the password minimum to eight characters or higher. Disabling confirmation would allow immediate access without an email code. See [Supabase signup](https://supabase.com/docs/reference/dart/auth-signup).
+2. In [Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates), edit **Confirm signup**. Use a message such as `<p>Your SkillMate confirmation code is <strong>{{ .Token }}</strong>.</p>`. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for delivery outside the project team. SMTP is the service that sends the email.
+3. Follow [Supabase's Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Create a Google OAuth web client, register the Supabase callback URL shown in the Google provider settings as an authorized redirect URI, and enter the client ID and secret only in the provider settings. For a Google project in testing mode, add the intended test accounts.
+4. In Supabase Auth URL Configuration, set the web Site URL and allow the exact return URLs for each build. The web app returns to its hosting directory with a trailing slash. Android and iOS return to `app.skillmate.skillmate://login-callback/`. These are the destinations after Supabase receives Google's callback. See [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+For a web trial, use a stable local port distinct from the fictional demo, for example `flutter run -d chrome --web-hostname=127.0.0.1 --web-port=8790` with both flags below. Allow `http://127.0.0.1:8790/` for that trial.
+
+Verify a new Google account opens **Create your profile**. With a separate test mailbox, create a SkillMate password, try an incorrect code, resend and verify the latest code. Save each profile and sign out. Returning users should reach Home. Check a cancelled Google login, a page reload and a mobile return link. Do not enter your Google password into the SkillMate password field.
 
 ## 3. Build against the hosted project
 

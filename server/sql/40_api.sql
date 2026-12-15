@@ -55,14 +55,14 @@ begin
  return to_jsonb(target);
 end $$;
 
--- One authenticated entry point. Restrict access to the confirmed campus mailbox.
+-- One authenticated entry point. Require confirmed email for both Google and password accounts.
 create or replace function public.skillmate(action text,payload jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path=pg_catalog,sm,pg_temp as $$
 declare me uuid:=auth.uid(); k uuid; previous sm.receipts; output jsonb;
 begin
  if me is null or not exists(select from auth.users where id=me and email_confirmed_at is not null
-   and lower(email) ~ '^[^@[:space:]]+@std[.]yildiz[.]edu[.]tr$') then
-   raise exception 'Sign in with a verified YTÜ student email.'; end if;
+   and nullif(btrim(email),'') is not null) then
+   raise exception 'Sign in with a verified email address.'; end if;
  if action='state' then
    if not exists(select from profiles where id=me) then return jsonb_build_object('me',me); end if;
    return sm.snapshot(me);

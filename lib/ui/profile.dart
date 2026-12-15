@@ -12,23 +12,7 @@ Widget stats(RowData p) {
             child: col([
               title(p['name'], 19),
               sub("${p['department']} · ${p['year']}"),
-              Row(
-                children: [
-                  Icon(
-                    local ? Icons.person_outline : Icons.verified,
-                    color: blue,
-                    size: 17,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: txt(
-                      local ? 'Demo student' : 'YTÜ email verified',
-                      12,
-                      FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
+              if (local) sub('Demo student'),
             ]),
           ),
         ],

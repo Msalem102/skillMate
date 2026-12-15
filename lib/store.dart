@@ -8,7 +8,7 @@ import 'package:uuid/uuid.dart';
 typedef RowData = Map<String, dynamic>;
 const url = String.fromEnvironment('SUPABASE_URL');
 const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-const local = url == '';
+bool get local => store.client == null;
 const fixtures = [
   'Mohamed Salem',
   'Elif Kaya',
@@ -55,6 +55,7 @@ String humanError(Object e) {
 final store = Campus();
 
 class Campus extends ChangeNotifier {
+  SupabaseClient? client;
   RowData state = {};
   int? student;
   int tick = 0;
@@ -84,7 +85,7 @@ class Campus extends ChangeNotifier {
 
   Future<dynamic> call(String action, RowData payload) async {
     if (!local) {
-      return await Supabase.instance.client
+      return await client!
           .rpc('skillmate', params: {'action': action, 'payload': payload})
           .timeout(const Duration(seconds: 15));
     }
@@ -137,6 +138,7 @@ class Campus extends ChangeNotifier {
   Future<void> enter([int? id]) async {
     student = id;
     await refresh();
+    if (me == null) return;
     polling?.cancel();
     polling = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!busy && ready) refresh(silent: true);
@@ -144,11 +146,17 @@ class Campus extends ChangeNotifier {
   }
 
   Future<void> leave() async {
+    if (local) {
+      clearSession();
+    } else {
+      // Gate clears the cached account on the signedOut event.
+      await client!.auth.signOut(scope: SignOutScope.local);
+    }
+  }
+
+  void clearSession() {
     polling?.cancel();
     tick++;
-    if (!local) {
-      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
-    }
     state = {};
     student = null;
     offline = false;

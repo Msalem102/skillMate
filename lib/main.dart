@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
@@ -17,13 +18,9 @@ part 'ui/messages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!local) {
-    await Supabase.initialize(url: url, publishableKey: key);
-    if (Supabase.instance.client.auth.currentSession != null) {
-      try {
-        await store.enter();
-      } catch (_) {}
-    }
+  if (url.isNotEmpty) {
+    final supabase = await Supabase.initialize(url: url, publishableKey: key);
+    store.client = supabase.client;
   }
   runApp(const SkillMate());
 }
@@ -97,8 +94,90 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   bool intro = true;
+  StreamSubscription<AuthState>? subscription;
+  String? loadingUser;
+  String? failure;
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = store.client?.auth;
+    if (auth == null) return;
+    // Google may return to a running app or open a fresh browser page.
+    subscription = auth.onAuthStateChange.listen(
+      (event) {
+        if (event.event == AuthChangeEvent.signedOut) {
+          loadingUser = null;
+          failure = null;
+          intro = false;
+          store.clearSession();
+        } else if (event.session != null) {
+          loadAccount(event.session!.user.id);
+        }
+      },
+      onError: (Object error) {
+        if (mounted && store.me == null) {
+          setState(() {
+            intro = false;
+            failure = humanError(error);
+          });
+        }
+      },
+    );
+    final session = auth.currentSession;
+    if (session != null) loadAccount(session.user.id);
+  }
+
+  Future<void> loadAccount(String id) async {
+    if (loadingUser == id || store.me == id) return;
+    if (store.me != null) store.clearSession();
+    setState(() {
+      loadingUser = id;
+      intro = false;
+      failure = null;
+    });
+    try {
+      await store.enter();
+    } catch (error) {
+      if (mounted && loadingUser == id) failure = humanError(error);
+    } finally {
+      if (mounted && loadingUser == id) setState(() => loadingUser = null);
+    }
+  }
+
+  @override
+  void dispose() {
+    subscription?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext c) => watch(() {
+    if (loadingUser != null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (failure != null) {
+      final user = store.client?.auth.currentUser;
+      return Scaffold(
+        body: SafeArea(
+          child: scroll([
+            title('Couldn’t open SkillMate'),
+            gap,
+            sub(failure!, 14),
+            space,
+            button('Try again', () {
+              if (user != null) {
+                loadAccount(user.id);
+              } else {
+                setState(() => failure = null);
+              }
+            }),
+            if (user != null)
+              TextButton(onPressed: store.leave, child: const Text('Sign out')),
+          ]),
+        ),
+      );
+    }
     if (store.ready) return const Home();
     if (store.me != null) return const ProfileForm();
     if (intro) return Welcome(() => setState(() => intro = false));

@@ -211,10 +211,49 @@ Future<void> main() async {
       'select sum(available+held)::int from sm.wallets',
     );
     verify(sums.first.first == 90, 'no minutes created or lost');
+    // A new personal account has no profile until the user saves the form.
+    await pool.runTx((tx) async {
+      final id = student(7);
+      await tx.execute(
+        "insert into auth.users values('$id','alex@example.com',now())",
+      );
+      await tx.execute('set local role authenticated');
+      await tx.execute("select set_config('request.jwt.claim.sub','$id',true)");
+      final before = await tx.execute(
+        "select public.skillmate('state') = jsonb_build_object('me','$id'::uuid)",
+      );
+      verify(before.first.first == true, 'new account receives profile setup');
+      await tx.execute(
+        """select public.skillmate('profile',
+          '{"key":"${key()}","name":"Alex","department":"Design","year":"1"}')""",
+      );
+      final after = await tx.execute(
+        "select public.skillmate('state')->'wallet'->>'available'",
+      );
+      verify(
+        after.first.first == '0',
+        'saved profile opens with an empty wallet',
+      );
+    });
     await pool.execute(
-      "update auth.users set email='outsider@example.com' where id='${student(6)}'",
+      "update auth.users set email='member@example.com' where id='${student(6)}'",
     );
-    await rejects(rpc(6, 'state', {}), 'verified');
+    verify(
+      (await rpc(6, 'state', {}))['me'] == student(6),
+      'confirmed personal email can access SkillMate',
+    );
+    await pool.execute(
+      "update auth.users set email_confirmed_at=null where id='${student(6)}'",
+    );
+    await rejects(rpc(6, 'state', {}), 'verified email');
+    await rejects(
+      send(6, 'profile', {'name': 'Unconfirmed'}),
+      'verified email',
+    );
+    await pool.execute(
+      "update auth.users set email_confirmed_at=now(), email=null where id='${student(6)}'",
+    );
+    await rejects(rpc(6, 'state', {}), 'verified email');
   } finally {
     await pool.close();
   }

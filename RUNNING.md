@@ -64,5 +64,5 @@ The web UI is designed for mobile and centered on wide screens. To try a local i
 
 ## Submission scope
 
-Paid deals record the terms in Turkish lira. Students arrange money themselves. There is no payment processor, cash-out, dispute service, social login or push notification service. The signed-in screens use polling. The app has no automatic production credits. These choices keep the demo reproducible without creating real funds or sending emails. Before a public launch, add moderation and reporting, address inactive counterparties, define credit issuance, paginate the data and run a hosted security and privacy review.
+Paid deals record the terms in Turkish lira. Students arrange money themselves. There is no payment processor, cash-out, dispute service or push notification service. Google and email signup require the [hosted setup](docs/hosting.md). The signed-in screens use polling. The app has no automatic production credits. These choices keep the demo reproducible without creating real funds or sending emails. Before a public launch, add moderation and reporting, address inactive counterparties, define credit issuance, paginate the data and run a hosted security and privacy review.
 
