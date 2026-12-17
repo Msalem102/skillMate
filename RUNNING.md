@@ -2,7 +2,7 @@
 
 A Flutter and Dart student marketplace with PostgreSQL. Work directly with another student, earn time with one person and spend it with someone else, offer free help, or arrange a price privately.
 
-**Start here** · [Build journal](JOURNAL.md) · [Screens](docs/screens.md) · [Database and hosting guide](docs/hosting.md) · [Flutter entry point](lib/main.dart) · [Original design](https://www.figma.com/design/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=1-161)
+**Start here** · [Screens](docs/screens.md) · [Database and hosting guide](docs/hosting.md) · [Flutter entry point](lib/main.dart) · [Original design](https://www.figma.com/design/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=1-161)
 
 ## Run the local demonstration
 

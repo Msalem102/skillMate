@@ -53,5 +53,6 @@ server/.local/
 .env*
 *.log
 
-# Personal lesson notes
+# Local development and learning journals
+/JOURNAL.md
 /docs/learning-journal.md
