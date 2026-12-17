@@ -152,7 +152,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
       return;
     }
     final id = await act(context, 'offer', {
-      if (o.isNotEmpty) 'id': o['id'],
+      if (o.isNotEmpty) ...{'id': o['id'], 'revision': o['revision']},
       'category': category,
       'modes': modes.toList(),
       'images': images,
@@ -290,7 +290,10 @@ class _OfferFormState extends State<OfferForm> with Inputs {
                 !c.mounted) {
               return;
             }
-            final result = await act(c, 'archive', {'id': o['id']});
+            final result = await act(c, 'archive', {
+              'id': o['id'],
+              'revision': o['revision'],
+            });
             if (result != null && c.mounted) Navigator.pop(c);
           },
           child: const Text('Archive skill'),

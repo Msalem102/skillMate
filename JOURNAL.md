@@ -144,3 +144,59 @@ left join sm.wallets w on w.owner = u.id;
 Mohamed confirmed that the signup code arrived in his personal Gmail inbox. Before he entered it, the assistant reran the query in SkillMate Dev. The account count increased from zero to one, while the count of nonempty email confirmation timestamps stayed at zero. This shows that Supabase stored the account before verifying mailbox ownership. No profile or wallet existed at that point. This delivery test covers the Resend account owner's mailbox only.
 
 At the next read-only check, all four counts were one. The confirmation timestamp belongs to the existing account. The two joins show that the profile ID and the wallet owner both match that account ID. These are three linked rows and one confirmation field. The assistant did not observe the interval between confirmation and profile saving. The query measures the presence of a wallet, not its balance.
+
+## 16 December 2026 · Protect approvals when an offer is renamed
+
+Mohamed chose [issue #1](https://github.com/Msalem102/skillMate/issues/1) for the first backend fix. Codex implemented and tested the change locally. The [Flutter form](lib/ui/forms.dart#L336) already sends the title shown during review. PostgreSQL used to copy the latest offer title and record the requester's approval without comparing the titles.
+
+In [sm.deal_action](server/sql/30_deals.sql#L5), PostgreSQL locks the offer so another edit cannot change it during the check. If a new approval has a different or missing title, PostgreSQL stops before creating a deal and returns “Offer title changed. Refresh and review the offer before approving.” The saved title still comes from the database. A question carries no approval, and a revision keeps the existing deal's title. This check covers title changes only.
+
+Codex ran `node server/tool/start.mjs --test` from `skillmate/` using fictional accounts in disposable PostgreSQL. Before the SQL change, the [new test](server/bin/check.dart#L65) failed with `Expected rejection` because the server accepted the old “Logo design” approval after the owner renamed the offer “Video editing”. The launcher returned exit code 0 even on that failure, so Codex checked the test output directly.
+
+After the fix, all 36 checks passed. Rejections left deal IDs, approvals, all wallet balances and the movement count unchanged. A fresh “Video editing” request had one approval, 90 available minutes and 0 reserved. The helper's approval activated the deal with 30 available and 60 reserved. Questions and existing revisions also passed after renames. Codex ran `dart analyze` in `server/` and it reported no issues. No deployment, commit, push or GitHub issue change was made.
+
+## 16 December 2026 · Offer updates on pending requests
+
+Mohamed chose to keep a submitted request valid and notify both students if the owner edits the public offer while the request is pending. This covers a different moment from issue #1. Once a request exists, the students can still agree to its saved terms.
+
+Codex implemented [separate unread notices](server/sql/10_data.sql#L72) for the requester and owner. [Saving an offer](server/sql/40_api.sql#L39) checks for changes to the listing or work samples. An identical save sends nothing. Each student gets the latest update for each affected pending request. A new edit replaces an older unread notice with a new ID, so marking the old one as read cannot hide the new one. Existing notices remain available after agreement. Later edits do not generate notices for active or closed deals.
+
+Flutter shows an unread dot on the bell and Requests tab when the app refreshes. The [notice](lib/ui/deals.dart#L23) appears on the request card and deal page. Each student can select **Mark as read** on the deal page. These notices appear inside SkillMate. No email or phone push service is involved.
+
+Codex ran the [PostgreSQL checks](server/bin/check.dart#L350) in a disposable database. Changing “Logo design” at 60 minutes to “Video editing” at 90 minutes left the pending request, original approval and wallet intact. The helper could still accept “Logo design” for 60 minutes. All 43 checks passed, including independent dismissal, a delayed read, unchanged saves and sample edits.
+
+All eight Flutter tests passed, including [both students' screens](test/offer_notice_test.dart) with simulated server responses. Codex inspected the rendered screens at 360 pixels wide, corrected an overlapping unread dot and verified the spacing. Flutter and server Dart analysis reported no issues. The local web build succeeded. No hosted deployment, GitHub changes or changes to the persistent demo database were made.
+
+## 16 December 2026 · Match replies to the correct cancellation
+
+Mohamed requested the second fix in the backend queue, [issue #2](https://github.com/Msalem102/skillMate/issues/2). Codex reproduced the bug in disposable PostgreSQL. A student withdrew a cancellation and requested another on the same deal. The [test](server/bin/check.dart#L438) failed with `Expected rejection: Cancellation request changed` because the first acceptance arrived late and the server accepted it against the second request. The terms version had stayed the same. The retry key could only recognize a command the server had already received.
+
+Codex added a [unique ID for each open cancellation](server/sql/10_data.sql#L40). [Flutter](lib/ui/deals.dart#L380) captures it before opening the confirmation dialog. [PostgreSQL](server/sql/30_deals.sql#L58) checks it while the deal is locked, before allowing acceptance, rejection or withdrawal. Only the other student can accept. Resolving a request clears its ID. Older clients must reload the updated app to send the ID.
+
+Codex ran `node server/tool/start.mjs --test` from `skillmate/` and verified all 51 checks passed. Late replies and missing IDs preserved the active deal, second request and 60 reserved minutes. Two simultaneous deliveries of the correct acceptance produced one 60-minute return. All 11 Flutter tests passed, including [three cancellation actions](test/cancellation_test.dart) with simulated server responses. Server Dart analysis, Flutter analysis and the local web build succeeded.
+
+In a separate disposable database, Codex created an open cancellation using the previously staged SQL and applied the updated installer twice. The request received one stable ID, kept the hold and rejected a reply missing the ID. The matching acceptance restored the original 90 available minutes. The persistent demo database, hosted project and GitHub were unchanged.
+
+## 16 December 2026 · Protect archived offers and newer edits
+
+Mohamed requested the third fix in the backend queue, [issue #3](https://github.com/Msalem102/skillMate/issues/3). Codex added a [regression test](server/bin/check.dart#L497) that failed with `Expected rejection: archived` before the fix. The owner archived “Logo design” in one session, then an old editor saved a different title and an empty gallery. The original save could republish the listing and remove its work sample.
+
+Codex added an [offer version](server/sql/10_data.sql#L26) starting at 1. The [Flutter editor](lib/ui/forms.dart#L154) sends the version it opened, even after a background refresh. [PostgreSQL](server/sql/40_api.sql#L39) locks the current offer and checks the owner, visibility and version before allowing a change. Editing fields or samples, archiving and restoring each advance the version. Saving identical content leaves it unchanged. Older app builds need to reload the updated client to edit or archive.
+
+The owner can deliberately republish from [Profile](lib/ui/profile.dart#L41) by choosing **Archived skills → Restore → Publish again**. This restores the saved listing and gallery together. A stale editor must reopen the offer. SkillMate does not merge competing drafts.
+
+Codex ran `node server/tool/start.mjs --test` from `skillmate/` and verified 67 passing checks in disposable PostgreSQL. A delayed edit left the archived offer hidden and its sample intact. Two simultaneous edits produced one successful save, with both the title and sample from that save. A separate local upgrade test started from the staged schema, preserved an archived offer and its gallery, rejected unversioned edits and retained revision 3 after reinstalling.
+
+All 14 Flutter tests passed, including the [editor and restore checks](test/offer_version_test.dart) with simulated server responses. Codex inspected the Profile and confirmation previews. Server Dart analysis, Flutter analysis and the local web build succeeded. The earlier staging area, persistent demo database, hosted project and GitHub were unchanged.
+
+## 17 December 2026 · Resolving stuck Skill Hours
+
+Mohamed requested the fourth item in the backend queue. When one student stopped responding, the other could neither complete the exchange nor cancel it alone. The requester could have 60 minutes reserved indefinitely, even if no work was delivered. An automatic refund could also leave a helper unpaid for finished work. The first local test of the missing review action returned “This action is no longer available.”
+
+Codex implemented a [manual review request](lib/ui/deals.dart#L496) for either participant on an active Skill Hours deal. The request itself moves no minutes. Both participants see the status and outcome. The private [operator queue](server/tool/review_holds.sql) includes the student's note, the agreed terms, when the reservation began, and who confirmed completion and when. The upgrade preserves older votes without inventing dates.
+
+The [operator decision](server/sql/35_hold_reviews.sql) checks the deal for changes since the operator read it. It uses the same deal lock and [wallet function](server/sql/20_wallet.sql) as ordinary completion and cancellation. The operator can return the full reservation to the requester or credit the helper. The database records the operator, database role, decision, reason and time. The decision and wallet change succeed or fail together. If both students resolve the deal first, the case closes with their outcome.
+
+Codex ran [84 PostgreSQL checks](server/bin/check.dart#L614) using fictional accounts. A simultaneous reply and operator decision moved 60 minutes once. A new vote blocked a decision based on old information. A forced failure preserved the open case and reservation. A separate test applied the installer twice to an older database with one completion vote. The vote survived and the second student could complete the deal normally. All 16 Flutter tests passed, including [the two student views](test/hold_review_test.dart) with simulated responses. Flutter analysis, server Dart analysis and the local web build succeeded.
+
+This is a local implementation. Before a pilot, assign an operator to [check the queue](docs/hosting.md#review-reserved-skill-hours) and agree on a response window and evidence requirements. There is no automated refund or operator alert.

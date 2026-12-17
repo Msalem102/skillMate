@@ -85,14 +85,15 @@ class _HomeState extends State<Home> {
                                 child: Center(
                                   child: Badge(
                                     isLabelVisible:
+                                        (i == 1 && store.hasOfferNotices) ||
                                         i == 3 &&
-                                        store
-                                            .rows('messages')
-                                            .any(
-                                              (m) =>
-                                                  !m['seen'] &&
-                                                  m['author'] != store.me,
-                                            ),
+                                            store
+                                                .rows('messages')
+                                                .any(
+                                                  (m) =>
+                                                      !m['seen'] &&
+                                                      m['author'] != store.me,
+                                                ),
                                     backgroundColor: orange,
                                     child: art(
                                       '1_161_Icon${[5, 6, 0, 7, 8][i]}.svg',
@@ -263,9 +264,15 @@ class _ExploreState extends State<Explore> {
                 backgroundColor: Colors.white,
                 minimumSize: const Size(36, 36),
               ),
-              tooltip: 'My requests',
+              tooltip: store.hasOfferNotices
+                  ? 'Unread offer updates'
+                  : 'My requests',
               onPressed: () => widget.tab(1),
-              icon: art('1_161_Notifications.svg', w: 20, h: 22),
+              icon: Badge(
+                isLabelVisible: store.hasOfferNotices,
+                backgroundColor: orange,
+                child: art('1_161_Notifications.svg', w: 20, h: 22),
+              ),
             ),
           ],
         ),

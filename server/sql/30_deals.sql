@@ -5,6 +5,9 @@ begin
  if op='request' then
    select * into o from offers where id=(p->>'offer')::uuid and active for share;
    if not found or o.owner=me then raise exception 'Choose an available offer by another student.'; end if;
+   if (p->>'approve')::bool and (p->>'title') is distinct from o.title then
+     raise exception 'Offer title changed. Refresh and review the offer before approving.';
+   end if;
    insert into deals(offer,requester,helper) values(o.id,me,o.owner) returning * into d;
    title_snapshot:=o.title;
  else
@@ -32,16 +35,37 @@ begin
      if cardinality(d.agreed)=2 then
        perform sm.move(d,'hold'); d.status:='active';
      end if;
+   elsif op='request_hold_review' and d.status='active' then
+     if not exists(select from movements where deal=d.id and kind='hold') then
+       raise exception 'Only reserved Skill Hours can be reviewed.';
+     end if;
+     if jsonb_typeof(p->'reason') is distinct from 'string' or
+        length(btrim(p->>'reason',E' \t\r\n')) not between 3 and 500 then
+       raise exception 'Describe the problem in 3–500 characters.';
+     end if;
+     insert into hold_reviews(deal,requested_by,request_reason)
+       values(d.id,me,btrim(p->>'reason',E' \t\r\n')) on conflict(deal) do nothing;
+     if not found then raise exception 'A review has already been requested.'; end if;
    elsif op='finish' and d.status='active' and d.cancelling is null then
-     if not me=any(d.finished) then d.finished:=array_append(d.finished,me); end if;
+     if not me=any(d.finished) then
+       d.finished:=array_append(d.finished,me);
+       d.finished_at:=d.finished_at||jsonb_build_object(me::text,clock_timestamp());
+     end if;
      if cardinality(d.finished)=2 then
        perform sm.move(d,'settle'); d.status:='completed';
      end if;
    elsif op='cancel' and d.status='pending' then d.status:='cancelled';
-   elsif op='ask_cancel' and d.status='active' and d.cancelling is null then d.cancelling:=me;
-   elsif op='keep' and d.status='active' and d.cancelling is not null then d.cancelling:=null;
-   elsif op='release' and d.status='active' and d.cancelling=other then
-     perform sm.move(d,'release'); d.status:='cancelled'; d.cancelling:=null;
+   elsif op='ask_cancel' and d.status='active' and d.cancelling is null then
+     d.cancelling:=me; d.cancellation_id:=gen_random_uuid();
+   elsif op in ('keep','release') and d.status='active' and d.cancelling is not null then
+     if d.cancellation_id is null or d.cancellation_id::text is distinct from p->>'cancellation_id' then
+       raise exception 'Cancellation request changed. Refresh the deal and review the latest request.';
+     end if;
+     if op='release' then
+       if d.cancelling<>other then raise exception 'This action is no longer available. Refresh the deal.'; end if;
+       perform sm.move(d,'release'); d.status:='cancelled';
+     end if;
+     d.cancelling:=null; d.cancellation_id:=null;
    else raise exception 'This action is no longer available. Refresh the deal.'; end if;
  end if;
  if op in ('request','revise') then
@@ -55,7 +79,7 @@ begin
      insert into messages(deal, author, body) values(d.id,me,p->>'description');
    end if;
  end if;
- update deals set revision=d.revision,status=d.status,agreed=d.agreed,finished=d.finished,
-   cancelling=d.cancelling,updated=clock_timestamp() where id=d.id;
+ update deals set revision=d.revision,status=d.status,agreed=d.agreed,finished=d.finished,finished_at=d.finished_at,
+   cancelling=d.cancelling,cancellation_id=d.cancellation_id,updated=clock_timestamp() where id=d.id;
  return d.id;
 end $$;

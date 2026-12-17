@@ -6,6 +6,7 @@ bool canReview(RowData d) =>
         .rows('reviews')
         .any((r) => r['deal'] == d['id'] && r['author'] == store.me);
 String status(RowData d) {
+  if (d['hold_review'] == 'pending') return 'Review requested';
   if (d['cancelling'] != null) return 'Cancellation requested';
   return switch (d['status']) {
     'pending' =>
@@ -17,6 +18,58 @@ String status(RowData d) {
     'completed' => canReview(d) ? 'Leave a review' : 'Completed',
     _ => 'Cancelled',
   };
+}
+
+class OfferNotice extends StatelessWidget {
+  const OfferNotice(this.deal, {super.key, this.canDismiss = false});
+  final RowData deal;
+  final bool canDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final notice = deal['offer_notice'];
+    final owner = deal['helper'] == store.me
+        ? 'You'
+        : firstName(store.peer(deal));
+    final original = deal['terms']['title'];
+    final changed = notice['title'] != original;
+    return panel(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.notifications_outlined, color: navy, size: 19),
+          hgap,
+          Expanded(
+            child: col([
+              title('$owner updated the public offer', 13),
+              const SizedBox(height: 4),
+              txt(
+                changed
+                    ? 'The listing changed to “${notice['title']}”. This request is still for “$original”.'
+                    : 'The edit left the terms of this request unchanged.',
+                12,
+              ),
+              if (canDismiss)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: store.busy
+                        ? null
+                        : () => act(context, 'read_offer_notice', {
+                            'id': notice['id'],
+                          }),
+                    child: const Text('Mark as read'),
+                  ),
+                ),
+            ]),
+          ),
+        ],
+      ),
+      color: ice,
+      radius: 14,
+      pad: 12,
+    );
+  }
 }
 
 class Requests extends StatefulWidget {
@@ -54,6 +107,7 @@ class _RequestsState extends State<Requests> {
                 art('1_2076_Chevron.svg', h: 14),
               ],
             ),
+            if (d['offer_notice'] != null) ...[gap, OfferNotice(d)],
             gap,
             Row(
               children: [
@@ -95,13 +149,22 @@ class _RequestsState extends State<Requests> {
                 Expanded(
                   child: panel(
                     Center(
-                      child: txt(
-                        b
-                            ? 'Done (${done.length})'
-                            : 'Active (${active.length})',
-                        13,
-                        FontWeight.w600,
-                        b == closed ? Colors.white : navy,
+                      child: Badge(
+                        isLabelVisible: (b ? done : active).any(
+                          (d) => d['offer_notice'] != null,
+                        ),
+                        backgroundColor: orange,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: txt(
+                            b
+                                ? 'Done (${done.length})'
+                                : 'Active (${active.length})',
+                            13,
+                            FontWeight.w600,
+                            b == closed ? Colors.white : navy,
+                          ),
+                        ),
                       ),
                     ),
                     tap: () => setState(() => closed = b),
@@ -243,6 +306,54 @@ class Summary extends StatelessWidget {
   }
 }
 
+class HoldReviewDialog extends StatefulWidget {
+  const HoldReviewDialog({super.key});
+
+  @override
+  State<HoldReviewDialog> createState() => _HoldReviewDialogState();
+}
+
+class _HoldReviewDialogState extends State<HoldReviewDialog> {
+  String reason = '';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: title('Request a Skill Hours review'),
+    content: col([
+      txt(
+        'A reviewer can return the minutes to the requester or pay the helper. The minutes stay reserved while the deal is open.',
+        13,
+      ),
+      gap,
+      TextField(
+        maxLines: 4,
+        maxLength: 500,
+        decoration: const InputDecoration(
+          labelText: 'What happened?',
+          alignLabelWithHint: true,
+        ),
+        onChanged: (value) => setState(() => reason = value.trim()),
+      ),
+      sub(
+        'Both students see the review status. Only the review team sees your note.',
+      ),
+    ]),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Back'),
+      ),
+      FilledButton(
+        onPressed: reason.length < 3
+            ? null
+            : () => Navigator.pop(context, reason),
+        child: const Text('Submit request'),
+      ),
+    ],
+  );
+}
+
 class DealPage extends StatelessWidget {
   const DealPage(this.id, {super.key, this.fromChat = false});
   final String id;
@@ -256,9 +367,25 @@ class DealPage extends StatelessWidget {
         helper = d['helper'] == store.me;
     final votes = d[pending ? 'agreed' : 'finished'] as List;
     final cancel = d['cancelling'];
+    final review = switch (d['hold_review']) {
+      'pending' =>
+        'A Skill Hours review was requested. You can still complete or cancel together while the minutes are reserved.',
+      'release' =>
+        'Review complete. The reserved minutes were returned to the requester.',
+      'settle' =>
+        'Review complete. The reserved minutes were paid to the helper.',
+      _ => null,
+    };
     Future<void> run(String op, [String? label]) async {
+      // Keep the request the student saw, even if a refresh arrives during confirmation.
+      final args = <String, dynamic>{
+        'id': id,
+        'revision': d['revision'],
+        if (op == 'keep' || op == 'release')
+          'cancellation_id': d['cancellation_id'],
+      };
       if (label != null && !await confirm(c, '$label?', label)) return;
-      if (c.mounted) await act(c, op, {'id': id, 'revision': d['revision']});
+      if (c.mounted) await act(c, op, args);
     }
 
     return Scaffold(
@@ -276,6 +403,11 @@ class DealPage extends StatelessWidget {
       body: scroll([
         Center(child: sub('Version ${d['revision']} · ${status(d)}')),
         gap,
+        if (review != null) ...[panel(txt(review, 13), color: ice), gap],
+        if (d['offer_notice'] != null) ...[
+          OfferNotice(d, canDismiss: true),
+          gap,
+        ],
         Summary(d['terms'], helper, name),
         gap,
         if (pending || active) ...[
@@ -361,6 +493,28 @@ class DealPage extends StatelessWidget {
             outline: true,
           ),
         ],
+        if (active && d['terms']['mode'] == 'hours' && review == null)
+          TextButton.icon(
+            icon: const Icon(Icons.support_agent, size: 19),
+            label: const Text('Request a Skill Hours review'),
+            onPressed: store.busy
+                ? null
+                : () async {
+                    final reason = await showDialog<String>(
+                      context: c,
+                      builder: (_) => const HoldReviewDialog(),
+                    );
+                    if (reason == null || !c.mounted) return;
+                    final result = await act(c, 'request_hold_review', {
+                      'id': id,
+                      'revision': d['revision'],
+                      'reason': reason,
+                    });
+                    if (c.mounted && result != null) {
+                      toast(c, 'Skill Hours review requested.');
+                    }
+                  },
+          ),
       ]),
     );
   });

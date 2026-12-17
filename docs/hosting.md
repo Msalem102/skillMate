@@ -17,7 +17,7 @@ Keep `sm` out of the Data API's exposed schemas. The public function obtains the
 
 ## 2. Configure Google and email signup
 
-Personal addresses, including Gmail, are supported. Remove any university-only signup hook from the development project. University verification is a separate future feature. If you already installed the original schema, apply the updated [API functions and grants](../server/sql/40_api.sql) to the development database before testing.
+Personal addresses, including Gmail, are supported. Remove any university-only signup hook from the development project. University verification is a separate future feature. The API now depends on new tables, columns and private functions. For an existing development database, back it up and test the complete generated installer from section 1 on a copy before updating it. Use the matching Flutter build.
 
 1. Enable new signups and the email provider in Supabase Auth. **Keep Confirm email enabled** and set the password minimum to eight characters or higher. Disabling confirmation would allow immediate access without an email code. See [Supabase signup](https://supabase.com/docs/reference/dart/auth-signup).
 2. In [Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates), edit **Confirm signup**. Use a message such as `<p>Your SkillMate confirmation code is <strong>{{ .Token }}</strong>.</p>`. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for delivery outside the project team. SMTP is the service that sends the email.
@@ -50,7 +50,39 @@ select (select sum(available + held) from sm.wallets) as accounted_minutes,
        (select sum(minutes) from sm.movements where kind = 'allocation') as issued_minutes;
 ```
 
-The totals should match. Reconcile per-student events as well before real use. A student who disappears can leave a hold pending because there is no automatic timeout or dispute policy. The server does not handle real payments.
+The totals should match. Reconcile per-student events as well before real use. The server does not handle real payments.
+
+### Review reserved Skill Hours
+
+Either participant can open an active Skill Hours deal and select **Request a Skill Hours review**. One case covers the deal. Both students see the status and outcome. The private note goes to the operator queue. A request leaves the minutes reserved and both students can still complete or cancel together.
+
+Before running a pilot, assign someone to check the queue and agree on a response window, evidence requirements and a way to hear from both students. There is no automatic timer or email alert. A free-text deadline or a period of silence alone cannot decide who receives the minutes.
+
+1. As the database operator, run [review_holds.sql](../server/tool/review_holds.sql) in the SQL editor. It reads open requests without moving minutes. Check the original terms, hold start, cancellation request and completion votes. Older votes may lack a timestamp. Review both students' accounts and evidence of delivery. If the evidence is incomplete, leave the case open.
+2. Copy the case's `deal_id` and exact `reviewed_update` timestamp, including the time zone and fractional seconds. For a justified return to the requester choose `release`. To credit the helper for verified work choose `settle`. Both actions resolve the entire reservation.
+3. Replace all five nulls below with quoted values, including the operator's name and a brief factual reason. Run the statement only for the reviewed case. Use the private [decision function](../server/sql/35_hold_reviews.sql) through an authorized database connection. Keep database credentials out of Flutter.
+
+```sql
+select sm.resolve_hold(
+  null::uuid,         -- deal_id
+  null::timestamptz,  -- reviewed_update
+  null::text,         -- 'release' or 'settle'
+  null::text,         -- operator name
+  null::text          -- decision reason
+);
+```
+
+If the deal changed, reopen the queue and review it again. A student may have confirmed completion or requested cancellation. If the students already resolved it, the case is closed. Never change balances directly.
+
+4. Verify the case using the same deal ID in the read-only query below. Expect one hold and one matching resolution. When the students resolve the deal themselves, the operator fields are empty. Recheck the totals above.
+
+```sql
+select h.decision, h.decided_at, h.operator_name, h.operator_role, h.decision_reason,
+       m.kind, m.minutes, m.recipient, m.created
+from sm.hold_reviews h join sm.movements m on m.deal = h.deal
+where h.deal = null::uuid  -- replace with the reviewed deal ID
+order by m.id;
+```
 
 ## Before inviting students
 

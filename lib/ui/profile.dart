@@ -37,10 +37,29 @@ Widget stats(RowData p) {
 class Profile extends StatelessWidget {
   const Profile(this.tab, {super.key});
   final ValueChanged<int> tab;
+
+  Future<void> restore(BuildContext c, RowData offer) async {
+    final publish = await confirm(
+      c,
+      'Publish “${offer['title']}” and its work samples again?',
+      'Publish again',
+    );
+    if (!publish || !c.mounted) return;
+    final id = await act(c, 'restore', {
+      'id': offer['id'],
+      'revision': offer['revision'],
+    });
+    if (id != null && c.mounted) {
+      toast(c, 'Your skill is published again.');
+    }
+  }
+
   @override
   Widget build(BuildContext c) {
     final p = store.profile(store.me);
     final wallet = store.state['wallet'];
+    final mine = store.rows('offers').where((o) => o['owner'] == store.me);
+    final archived = mine.where((o) => !o['active']);
     return scroll([
       Row(
         children: [
@@ -80,10 +99,7 @@ class Profile extends StatelessWidget {
       space,
       title('My skills', 16),
       gap,
-      for (final o
-          in store
-              .rows('offers')
-              .where((o) => o['owner'] == store.me && o['active'])) ...[
+      for (final o in mine.where((o) => o['active'])) ...[
         panel(
           Row(
             children: [
@@ -109,6 +125,28 @@ class Profile extends StatelessWidget {
         () => go(c, const OfferForm()),
         outline: true,
       ),
+      if (archived.isNotEmpty) ...[
+        space,
+        title('Archived skills', 16),
+        sub('Hidden from Explore. Existing deals stay available.'),
+        for (final o in archived) ...[
+          gap,
+          panel(
+            Row(
+              children: [
+                const Icon(Icons.archive_outlined, color: muted, size: 20),
+                hgap,
+                Expanded(child: txt(o['title'], 14, FontWeight.w600)),
+                TextButton(
+                  onPressed: store.busy ? null : () => restore(c, o),
+                  child: const Text('Restore'),
+                ),
+              ],
+            ),
+            pad: 12,
+          ),
+        ],
+      ],
       space,
       for (final (s, i) in [
         ('My requests', 1),

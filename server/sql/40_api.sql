@@ -10,8 +10,14 @@ language sql stable set search_path=sm,pg_catalog as $$
   'saved',(select jsonb_agg(offer) from saved where member=me),
   'wallet',(select to_jsonb(w) from wallets w where owner=me),
   'movements',(select jsonb_agg(m order by m.id desc) from movements m where me in (payer,recipient)),
-  'deals',(select jsonb_agg(to_jsonb(d)||jsonb_build_object('terms',to_jsonb(t)) order by d.updated desc)
-       from deals d join terms t on (t.deal,t.revision)=(d.id,d.revision) where me in (d.requester,d.helper)),
+  'deals',(select jsonb_agg(to_jsonb(d)||jsonb_build_object(
+       'terms',to_jsonb(t),'offer_notice',to_jsonb(n),
+       'hold_review',case when h.deal is null then null when h.decision is null then 'pending'
+         when h.operator_name is not null then h.decision else 'mutual' end) order by d.updated desc)
+       from deals d join terms t on (t.deal,t.revision)=(d.id,d.revision)
+       left join offer_notices n on n.deal=d.id and n.recipient=me
+       left join hold_reviews h on h.deal=d.id
+       where me in (d.requester,d.helper)),
   'messages',(select jsonb_agg(m order by m.id) from messages m join deals d on d.id=m.deal
        where me in (d.requester,d.helper)),
   'reviews',(select jsonb_agg(r order by r.created desc) from reviews r)
@@ -21,6 +27,7 @@ $$;
 create or replace function sm.command(me uuid,op text,p jsonb) returns jsonb
 language plpgsql set search_path=sm,pg_catalog as $$
 declare target uuid; samples_in jsonb; i int:=0; photo text; methods text[];
+ previous_offer offers; saved_offer offers; samples_changed boolean:=false;
 begin
  if op='profile' then
    insert into profiles(id,name,department,year,bio) values(me,p->>'name',p->>'department',p->>'year',coalesce(p->>'bio',''))
@@ -29,24 +36,55 @@ begin
    return to_jsonb(me);
  end if;
  if not exists(select from profiles where id=me) then raise exception 'Complete your profile first.'; end if;
+ -- Lock the current offer and compare it with the version the owner opened.
+ if op in ('archive','restore') or (op='offer' and p ? 'id') then
+   target:=(p->>'id')::uuid;
+   select * into previous_offer from offers where id=target and owner=me for update;
+   if not found then raise exception 'Offer unavailable.'; end if;
+   if not previous_offer.active and op<>'restore' then
+     raise exception 'Offer archived. Restore it from your profile before editing.';
+   end if;
+   if previous_offer.revision::text is distinct from p->>'revision' then
+     raise exception 'Offer changed. Reopen it from your profile to review the latest version.';
+   end if;
+ end if;
  if op='offer' then
-   target:=coalesce((p->>'id')::uuid,gen_random_uuid());
    methods:=array(select jsonb_array_elements_text(p->'modes'));
-   insert into offers(id,owner,title,category,description,modes,wanted,minutes,price)
-    values(target,me,p->>'title',p->>'category',p->>'description',methods,p->>'wanted',(p->>'minutes')::int,(p->>'price')::int)
-    on conflict(id) do update set title=excluded.title,category=excluded.category,description=excluded.description,
-      modes=excluded.modes,wanted=excluded.wanted,minutes=excluded.minutes,price=excluded.price,active=true where offers.owner=me;
-   if not found then raise exception 'Only the owner may edit this offer.'; end if;
+   if target is null then
+     insert into offers(owner,title,category,description,modes,wanted,minutes,price)
+      values(me,p->>'title',p->>'category',p->>'description',methods,p->>'wanted',(p->>'minutes')::int,(p->>'price')::int)
+      returning id into target;
+   else
+     update offers set title=p->>'title',category=p->>'category',description=p->>'description',
+       modes=methods,wanted=p->>'wanted',minutes=(p->>'minutes')::int,price=(p->>'price')::int
+       where id=target returning * into saved_offer;
+   end if;
    samples_in:=p->'images';
    if samples_in is not null then
+     samples_changed:=samples_in is distinct from
+       coalesce((select jsonb_agg(data order by slot) from samples where offer=target),'[]'::jsonb);
+   end if;
+   if samples_changed then
      delete from samples where offer=target;
      for photo in select jsonb_array_elements_text(samples_in) loop
        insert into samples values(target,i,photo); i:=i+1;
      end loop;
    end if;
- elsif op='archive' then
-   update offers set active=false where id=(p->>'id')::uuid and owner=me returning id into target;
-   if not found then raise exception 'Offer unavailable.'; end if;
+   if previous_offer.id is not null and (previous_offer is distinct from saved_offer or samples_changed) then
+     update offers set revision=revision+1 where id=target;
+     insert into offer_notices(deal,recipient,title)
+       select d.id,person.id,saved_offer.title from deals d
+       cross join lateral (values(d.requester),(d.helper)) person(id)
+       where d.offer=target and d.status='pending'
+       on conflict(deal,recipient) do update set id=excluded.id,title=excluded.title;
+   end if;
+ elsif op='read_offer_notice' then
+   -- A delayed tap on an earlier notice must never clear a newer edit.
+   target:=(p->>'id')::uuid;
+   delete from offer_notices where id=target and recipient=me;
+ elsif op in ('archive','restore') then
+   if op='restore' and previous_offer.active then raise exception 'Offer is already published.'; end if;
+   update offers set active=(op='restore'),revision=revision+1 where id=target;
  elsif op='save' then
    target:=(p->>'id')::uuid;
    if (p->>'value')::bool then insert into saved values(me,target) on conflict do nothing;

@@ -21,4 +21,9 @@ begin
    if not found then raise exception 'Missing destination.'; end if;
  else raise exception 'Unknown movement.'; end if;
  insert into movements(deal,kind,payer,recipient,minutes) values(d.id,operation,d.requester,dest,t.minutes);
+ -- A mutual resolution closes any open case, even if the operator is still reviewing it.
+ if operation in ('release','settle') then
+   update hold_reviews set decision=operation,decided_at=clock_timestamp()
+     where deal=d.id and decision is null;
+ end if;
 end $$;

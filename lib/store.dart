@@ -63,6 +63,8 @@ class Campus extends ChangeNotifier {
   Timer? polling;
   dynamic get me => state['me'];
   bool get ready => state['wallet'] != null;
+  bool get hasOfferNotices =>
+      rows('deals').any((d) => d['offer_notice'] != null);
   List<RowData> rows(String k) => ((state[k] ?? []) as List).cast<RowData>();
   RowData profile(String id) =>
       rows('profiles').firstWhere((p) => p['id'] == id);
