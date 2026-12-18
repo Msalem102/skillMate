@@ -130,8 +130,61 @@ Future<void> checkRenamedOffer() async {
   );
 }
 
+Future<void> checkRemovedMethod() async {
+  final original = await demoOffer(2, 1);
+  final hours = await proposal(1, 1, 'hours');
+  final id = await send(1, 'request', hours) as String;
+  final other = await request(1, 1, 'hours');
+  await editDemoOffer(2, 1, {
+    'modes': ['swap', 'paid'],
+  });
+
+  // The helper proposes Monday. The requester's Friday approval must expire.
+  await send(2, 'revise', {...hours, ...ref(id), 'deadline': 'Monday'});
+  Future<Map> deal(String id) async {
+    final state = await rpc(1, 'state', {});
+    return (state['deals'] as List).singleWhere((d) => d['id'] == id);
+  }
+
+  final revised = await deal(id);
+  verify(
+    revised['revision'] == 2 &&
+        revised['status'] == 'pending' &&
+        revised['terms']['mode'] == 'hours' &&
+        revised['terms']['deadline'] == 'Monday' &&
+        revised['agreed'].single == student(2) &&
+        await balance(1, 'held') == 0,
+    'a deadline edit keeps removed Skill Hours and needs fresh approval',
+  );
+  const unavailable = 'This method is unavailable.';
+  await rejects(send(1, 'request', hours), unavailable);
+  await send(1, 'revise', {...hours, ...ref(other), 'mode': 'paid'});
+  await rejects(
+    send(1, 'revise', {...hours, 'id': other, 'revision': 2}),
+    unavailable,
+  );
+  final switched = await deal(other);
+  verify(
+    switched['revision'] == 2 && switched['terms']['mode'] == 'paid',
+    'switching to a listed method works but switching back to a removed one fails',
+  );
+  final monday = {'id': id, 'revision': 2};
+  await send(1, 'agree', monday);
+  verify(
+    (await deal(id))['status'] == 'active' &&
+        await balance(1) == 30 &&
+        await balance(1, 'held') == 60,
+    'approving the revised deadline reserves exactly 60 minutes',
+  );
+  await send(1, 'ask_cancel', monday);
+  await send(2, 'release', await cancellationRef(2, id));
+  await send(1, 'cancel', {'id': other, 'revision': 2});
+  await editDemoOffer(2, 1, {'modes': original['modes']});
+}
+
 Future<void> main() async {
   try {
+    await checkRemovedMethod();
     await checkOfferVersions();
     await checkRenamedOffer();
     await checkOfferNotices();

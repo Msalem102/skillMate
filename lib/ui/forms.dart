@@ -320,9 +320,11 @@ class Proposal extends StatefulWidget {
 
 class _ProposalState extends State<Proposal> with Inputs {
   late final RowData o = widget.offer, t = widget.existing?['terms'] ?? {};
-  late String mode =
-      widget.initial ??
-      (o['modes'].contains(t['mode']) ? t['mode'] : o['modes'].first);
+  late final modes = <String>{
+    ...List<String>.from(o['modes']),
+    if (t['mode'] != null) t['mode'],
+  };
+  late String mode = t['mode'] ?? widget.initial ?? modes.first;
   bool preview = false;
   RowData terms() => {
     'mode': mode,
@@ -447,7 +449,7 @@ class _ProposalState extends State<Proposal> with Inputs {
           ),
           title('How would you like to work?', 15),
           gap,
-          for (final m in o['modes']) ...[
+          for (final m in modes) ...[
             panel(
               Row(
                 children: [
@@ -461,6 +463,8 @@ class _ProposalState extends State<Proposal> with Inputs {
                     child: col([
                       title(labels[m]!, 14),
                       sub(switch (m) {
+                        _ when !o['modes'].contains(m) =>
+                          'Available for this request only',
                         'swap' => 'Exchange skills directly',
                         'hours' => 'Spend credits earned from any student',
                         'paid' =>

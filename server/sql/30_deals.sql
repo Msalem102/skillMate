@@ -69,7 +69,11 @@ begin
    else raise exception 'This action is no longer available. Refresh the deal.'; end if;
  end if;
  if op in ('request','revise') then
-   if not (p->>'mode')=any(o.modes) then raise exception 'This method is unavailable.'; end if;
+   -- Only new requests and method changes must match the current listing.
+   if (op='request' or (p->>'mode') is distinct from prev.mode)
+      and not (p->>'mode')=any(o.modes) then
+     raise exception 'This method is unavailable.';
+   end if;
    insert into terms values(d.id,d.revision,title_snapshot,p->>'mode',p->>'description',
      case when p->>'mode'='swap' then p->>'give' else '' end,
      (p->>'minutes')::int,coalesce((p->>'effort')::int,60),
