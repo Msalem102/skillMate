@@ -47,6 +47,14 @@ String humanError(Object e) {
         ? e.message
         : 'Check the details and refresh before trying again.';
   }
+  if (e is AuthException &&
+      e.message.contains('Error sending confirmation email')) {
+    return 'We couldn’t send your confirmation code. Please try again later.';
+  }
+  // The auth client can put the entire HTTP response in this error.
+  if (e is AuthRetryableFetchException) {
+    return 'Couldn’t reach the sign-in service. Please try again.';
+  }
   if (e is AuthException) return e.message;
   if (e is String) return e;
   return 'Connection interrupted. Check the server and try again.';

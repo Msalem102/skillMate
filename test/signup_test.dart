@@ -28,7 +28,11 @@ const session = {
   'expires_in': 3600,
 };
 
-Future<void> openSignup(WidgetTester tester, {bool returning = false}) async {
+Future<void> openSignup(
+  WidgetTester tester, {
+  bool returning = false,
+  bool deliveryFails = false,
+}) async {
   late SupabaseClient client;
   await tester.runAsync(() async {
     client = SupabaseClient(
@@ -50,6 +54,9 @@ Future<void> openSignup(WidgetTester tester, {bool returning = false}) async {
           case '/auth/v1/signup':
             expect(body['email'], user['email']);
             expect(body['password'], 'my-test-password');
+            if (deliveryFails) {
+              return reply({'msg': 'Error sending confirmation email'}, 500);
+            }
             return reply(user);
           case '/auth/v1/resend':
             expect(body['type'], 'signup');
@@ -154,31 +161,95 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Google opens the provider and a successful callback loads setup',
-    (tester) async {
-      await openSignup(tester);
-      Uri? opened;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/url_launcher'),
-        (call) async {
-          opened = Uri.parse(call.arguments['url']);
-          return true;
-        },
+  testWidgets('a rejected email stays on signup without creating a profile', (
+    tester,
+  ) async {
+    await openSignup(tester, deliveryFails: true);
+    await credentials(tester);
+    await tap(tester, 'Create account');
+    expect(
+      find.text(
+        'We couldn’t send your confirmation code. Please try again later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Check your email'), findsNothing);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(store.me, isNull);
+  });
+
+  for (final returning in [false, true]) {
+    testWidgets(
+      returning
+          ? 'Google returns an existing student to the same profile and wallet'
+          : 'Google opens the provider and a successful callback loads setup',
+      (tester) async {
+        await openSignup(tester, returning: returning);
+        Uri? opened;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/url_launcher'),
+          (call) async {
+            opened = Uri.parse(call.arguments['url']);
+            return true;
+          },
+        );
+        await tap(tester, 'Continue with Google');
+        expect(opened?.queryParameters['provider'], 'google');
+        expect(
+          opened?.queryParameters['redirect_to'],
+          'app.skillmate.skillmate://login-callback/',
+        );
+        expect(store.me, isNull);
+        await store.client!.auth.getSessionFromUrl(
+          Uri.parse(
+            '${opened!.queryParameters['redirect_to']}?code=test-google-code',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(store.me, user['id']);
+        if (returning) {
+          expect(find.byType(Home), findsOneWidget);
+          expect(find.byType(ProfileForm), findsNothing);
+          expect(store.state['wallet'], {'available': 0, 'held': 0});
+        } else {
+          expect(find.text('Create your profile'), findsOneWidget);
+        }
+        store.clearSession();
+      },
+    );
+  }
+
+  testWidgets('cancelling Google leaves email sign-in available', (
+    tester,
+  ) async {
+    await openSignup(tester, returning: true);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/url_launcher'),
+      (_) async => true,
+    );
+    await tap(tester, 'Continue with Google');
+    final auth = store.client!.auth;
+    try {
+      await auth.getSessionFromUrl(
+        Uri.parse(
+          'app.skillmate.skillmate://login-callback/?error=access_denied&error_description=',
+        ),
       );
-      await tap(tester, 'Continue with Google');
-      expect(opened?.queryParameters['provider'], 'google');
-      expect(
-        opened?.queryParameters['redirect_to'],
-        'app.skillmate.skillmate://login-callback/',
-      );
-      expect(store.me, isNull);
-      await store.client!.auth.exchangeCodeForSession('test-google-code');
-      await tester.pumpAndSettle();
-      expect(find.text('Create your profile'), findsOneWidget);
-      store.clearSession();
-    },
-  );
+      fail('A cancelled sign-in cannot create a session.');
+    } on AuthException catch (error, trace) {
+      // Simulate the deep-link listener forwarding the failure to Gate.
+      // ignore: invalid_use_of_internal_member
+      auth.notifyException(error, trace);
+    }
+    await tester.pumpAndSettle();
+    expect(store.me, isNull);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    await tap(tester, 'Already have an account? Sign in');
+    await credentials(tester);
+    await tap(tester, 'Sign in');
+    expect(find.byType(Home), findsOneWidget);
+    store.clearSession();
+  });
 
   testWidgets('returning email users go straight home', (tester) async {
     await openSignup(tester, returning: true);

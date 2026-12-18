@@ -26,6 +26,19 @@ Personal addresses, including Gmail, are supported. Remove any university-only s
 
 For a web trial, use a stable local port distinct from the fictional demo, for example `flutter run -d chrome --web-hostname=127.0.0.1 --web-port=8790` with both flags below. Allow `http://127.0.0.1:8790/` for that trial.
 
+Each service needs a different address for the same Google login.
+
+| Setting | Value for the local web trial |
+|---|---|
+| Google web client → Authorized JavaScript origins | `http://127.0.0.1:8790` |
+| Google web client → Authorized redirect URIs | `https://<project-ref>.supabase.co/auth/v1/callback` copied from the Supabase Google provider panel |
+| Supabase → URL Configuration → Site URL and Redirect URLs | `http://127.0.0.1:8790/` |
+| Supabase → URL Configuration → Additional mobile redirect | `app.skillmate.skillmate://login-callback/` |
+
+Keep Google’s nonce check enabled and require an email. Cancel once from the Google consent screen. The app should show the sign-in options again. Then use a verified test account that already has a SkillMate profile. Check the profile and wallet before and after the first Google login and a repeat login.
+
+For email delivery, test a consenting second mailbox outside the sending account. [Resend’s testing domain](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) can deliver to the owner alone. A working owner test cannot confirm delivery to classmates. Keep SMTP credentials in Supabase and check the provider’s delivery status separately from the app’s code screen.
+
 Verify a new Google account opens **Create your profile**. With a separate test mailbox, create a SkillMate password, try an incorrect code, resend and verify the latest code. Save each profile and sign out. Returning users should reach Home. Check a cancelled Google login, a page reload and a mobile return link. Do not enter your Google password into the SkillMate password field.
 
 ## 3. Build against the hosted project

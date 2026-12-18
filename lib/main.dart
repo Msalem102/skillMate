@@ -117,9 +117,15 @@ class _GateState extends State<Gate> {
       },
       onError: (Object error) {
         if (mounted && store.me == null) {
+          // Google Cancel returns access_denied with an empty description.
+          // Keep actual provider errors visible when they explain the denial.
+          final cancelled =
+              error is AuthException &&
+              error.code == 'access_denied' &&
+              error.message.trim().isEmpty;
           setState(() {
             intro = false;
-            failure = humanError(error);
+            failure = cancelled ? null : humanError(error);
           });
         }
       },
