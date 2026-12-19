@@ -168,9 +168,16 @@ class Profile extends StatelessWidget {
                   builder: (d) => AlertDialog(
                     title: title(s),
                     content: const Text(
-                      'Other members can see your name, department, offers, samples and reviews. Only the two participants can read a deal and its messages. Keep private details out of public posts. Meet on campus in public spaces. SkillMate does not process money or guarantee payment.',
+                      'Other members can see your name, department, offers, samples and reviews. Deals and messages are private to participants. Authorized reviewers may inspect them to resolve reports and disputes. Keep private details out of public posts. Meet on campus in public spaces. SkillMate does not process money or guarantee payment.',
                     ),
                     actions: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(d);
+                          requestClosure(c);
+                        },
+                        child: const Text('Request account closure'),
+                      ),
                       TextButton(
                         onPressed: () => Navigator.pop(d),
                         child: const Text('Close'),
@@ -283,6 +290,7 @@ class _OfferDetailState extends State<OfferDetail> {
       appBar: bar(
         "$name's profile",
         actions: [
+          if (p['id'] != store.me) reportAction(c, p),
           watch(
             () => IconButton(
               tooltip: 'Save offer',
@@ -370,12 +378,7 @@ class _OfferDetailState extends State<OfferDetail> {
             builder: (_, s) {
               if (s.hasError) return sub('Samples are unavailable.');
               final images = <Widget>[
-                for (final data in s.data ?? [])
-                  Image.memory(
-                    base64Decode(data),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                  ),
+                for (final data in s.data ?? []) galleryImage(data),
                 if (o['art'] == 'poster') ...[
                   art('1_281_ThumbPoster110X921.png', w: 110, h: 92),
                   art('1_281_ThumbnailLogo.svg', w: 110, h: 92),

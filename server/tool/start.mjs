@@ -21,6 +21,10 @@ const db=new EmbeddedPostgres({databaseDir,port,user:'postgres',password,
 if(!fs.existsSync(path.join(databaseDir,'PG_VERSION')))await db.initialise()
 await db.start()
 try {
+ if(test&&!ui) {
+   const {checkPilot}=await import('./check_pilot.mjs')
+   await checkPilot(db)
+ }
  const client=db.getPgClient()
  await client.connect()
  try {
@@ -42,7 +46,11 @@ try {
    const smoke=spawn(process.execPath,['../tool/exchange.cjs'],{stdio:'inherit'})
    process.exitCode=await new Promise(resolve=>smoke.on('exit',code=>resolve(code??1)))
   }finally{child.kill();await done}
- }else process.exitCode=await done
+ }else {
+   const code=await done
+   if(test && code!==0)throw new Error('Dart checks failed with exit code '+code)
+   process.exitCode=code
+ }
 } finally {
  await db.stop()
  if(test)fs.rmSync(dir,{recursive:true})

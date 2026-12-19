@@ -24,7 +24,7 @@ class _MessagesState extends State<Messages> {
       TextField(
         onChanged: (v) => setState(() => query = v),
         decoration: const InputDecoration(
-          hintText: 'Search messages',
+          hintText: 'Search loaded messages',
           prefixIcon: Icon(Icons.search),
         ),
       ),
@@ -35,9 +35,9 @@ class _MessagesState extends State<Messages> {
         Builder(
           builder: (c) {
             final p = store.peer(d), ms = store.thread(d['id']);
-            final unread = ms
-                .where((m) => m['author'] != store.me && !m['seen'])
-                .length;
+            final unread =
+                d['unread'] ??
+                ms.where((m) => m['author'] != store.me && !m['seen']).length;
             return panel(
               Row(
                 children: [
@@ -93,7 +93,18 @@ class Chat extends StatefulWidget {
 
 class _ChatState extends State<Chat> with Inputs {
   int through = 0;
-  bool sending = false;
+  bool sending = false, loading = false;
+  Future<void> earlier() async {
+    setState(() => loading = true);
+    try {
+      await store.older(widget.id);
+    } catch (e) {
+      if (mounted) toast(context, humanError(e));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   Future<void> send() async {
     final msg = value('msg');
     if (msg.isEmpty || sending) return;
@@ -161,8 +172,17 @@ class _ChatState extends State<Chat> with Inputs {
                   : ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.all(18),
-                      itemCount: ms.length,
+                      itemCount:
+                          ms.length + (store.hasOlder(widget.id) ? 1 : 0),
                       itemBuilder: (_, i) {
+                        if (i == ms.length) {
+                          return TextButton(
+                            onPressed: loading ? null : earlier,
+                            child: Text(
+                              loading ? 'Loading…' : 'Load older messages',
+                            ),
+                          );
+                        }
                         final m = ms[i], own = m['author'] == store.me;
                         return Align(
                           alignment: own

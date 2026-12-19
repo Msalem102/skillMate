@@ -129,6 +129,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
         throw 'Choose a smaller photo (under 400 KB).';
       }
       final bytes = await x.readAsBytes();
+      await validatePhoto(bytes);
       if (mounted) setState(() => images.add(base64Encode(bytes)));
     } catch (e) {
       if (mounted) {
@@ -244,7 +245,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
         field(input('minutes', o['minutes'] ?? 60), '60', number: true),
       ),
       title('Work samples', 15),
-      sub('Optional · up to 4 images, 400 KB each'),
+      sub('Up to 4 PNG or JPEG images · 950 × 950 pixels and 400 KB each'),
       gap,
       Wrap(
         spacing: 7,
@@ -253,13 +254,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
           for (int i = 0; i < images.length; i++)
             Stack(
               children: [
-                Image.memory(
-                  base64Decode(images[i]),
-                  width: 84,
-                  height: 84,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                ),
+                galleryImage(images[i], size: 84),
                 IconButton.filled(
                   onPressed: () => setState(() => images.removeAt(i)),
                   icon: const Icon(Icons.close, size: 16),

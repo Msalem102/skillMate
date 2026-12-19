@@ -2,6 +2,11 @@ import 'dart:io';
 import 'database.dart';
 import 'package:postgres/postgres.dart';
 
+const tinyPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const secondPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
 int sequence = 100;
 String key() =>
     '20000000-0000-4000-8000-${(++sequence).toString().padLeft(12, '0')}';
@@ -308,7 +313,7 @@ Future<void> main() async {
       'minutes': 60,
       'price': 0,
       'wanted': '',
-      'images': ['YQ==YQ==YQ==YQ==YQ=='],
+      'images': [tinyPng],
     });
     verify(
       (await rpc(2, 'samples', {'id': o}) as List).length == 1,
@@ -418,7 +423,7 @@ Future<void> checkOfferNotices() async {
   );
   final withSample = {
     ...offer,
-    'images': ['U2tpbGxNYXRlIHNhbXBsZQ=='],
+    'images': [tinyPng],
   };
   await editDemoOffer(6, 5, withSample);
   final sampleNotice = await notice(1);
@@ -548,8 +553,8 @@ Future<void> checkCancellationReplies() async {
 }
 
 Future<void> checkOfferVersions() async {
-  const sample = 'U2tpbGxNYXRlIHNhbXBsZQ==';
-  const replacement = 'U2tpbGxNYXRlIHNhbXBsZSAy';
+  const sample = tinyPng;
+  const replacement = secondPng;
   final id = await send(1, 'offer', {
     'title': 'Logo design',
     'description': 'Student club logos',

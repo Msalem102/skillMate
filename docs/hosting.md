@@ -2,6 +2,8 @@
 
 The default project runs against local, fictional accounts. No Supabase instance or email provider is provisioned by this repository. Use a separate development project for a hosted trial.
 
+For upgrades, backup recovery, posting limits, reports, suspensions and account closure, follow [pilot operations](pilot-operations.md).
+
 ## 1. Install the application schema
 
 From the Flutter project root, generate the SQL file.
@@ -99,5 +101,5 @@ order by m.id;
 
 ## Before inviting students
 
-Validate the hosted sign-in flow, enable backups, establish a deletion and moderation process, cap request rates, and test access with unrelated accounts. Use small, consenting pilot groups. Replace the full snapshot with pagination and move media to private storage if usage grows. Confirm device-specific behavior in Android and iOS builds. Never put a public tunnel in front of the local demo gateway.
+Validate the hosted sign-in flow, rehearse recovery, assign the operator, review the pilot limits and test access with unrelated accounts. Use small, consenting pilot groups. Retire the legacy full response after all clients use paged reads. Consider private media storage as usage grows. Confirm device-specific behavior in Android and iOS builds. Never put a public tunnel in front of the local demo gateway.
 

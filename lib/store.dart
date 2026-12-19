@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+part 'sync.dart';
+
 typedef RowData = Map<String, dynamic>;
 const url = String.fromEnvironment('SUPABASE_URL');
 const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
@@ -129,19 +131,58 @@ class Campus extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool restricted = false;
+  bool refreshing = false;
+  final _oldest = <String, int>{};
+  bool hasOlder(String deal) =>
+      state['page_size'] != null && _oldest[deal] != 0;
+
+  Future<void> older(String id) async {
+    final cache = state['generation'];
+    final account = me;
+    final before = _oldest[id] ?? thread(id).firstOrNull?['id'];
+    final page = await call('thread', {'id': id, 'before': before}) as List;
+    if (account != me || state['generation'] != cache) return;
+    _oldest[id] = page.length < state['page_size'] ? 0 : page.last['id'];
+    final merged = {
+      for (final m in [...page, ...rows('messages')]) m['id']: m,
+    }.values.toList()..sort((a, b) => a['id'].compareTo(b['id']));
+    // Keep older messages if a simultaneous poll is merging into this cache.
+    state['messages'] = merged;
+    notifyListeners();
+  }
+
   Future<void> refresh({bool silent = false}) async {
     final request = ++tick;
     try {
-      final next = await call('state', {});
-      if (request != tick) return;
-      final changed = offline || jsonEncode(state) != jsonEncode(next);
-      if (changed) replaceSnapshot(next);
+      refreshing = true;
+      final next = await readChanges(state, call, () => request == tick);
+      if (request != tick || next == null) return;
+      if (next['generation'] != state['generation']) _oldest.clear();
+      if (next['page_size'] != null) {
+        final changed =
+            offline ||
+            next['generation'] != state['generation'] ||
+            !mapEquals(next['wallet'] as Map?, state['wallet'] as Map?) ||
+            collections.any((name) => !identical(next[name], state[name]));
+        state = next;
+        if (changed) replaceSnapshot(next);
+      } else if (offline || jsonEncode(state) != jsonEncode(next)) {
+        replaceSnapshot(next);
+      }
     } catch (e) {
+      if (request == tick &&
+          humanError(e) == 'This account is suspended or closed.') {
+        clearSession(blocked: true);
+        return;
+      }
       if (request == tick) {
         offline = true;
         notifyListeners();
       }
       if (!silent) rethrow;
+    } finally {
+      if (request == tick) refreshing = false;
     }
   }
 
@@ -151,7 +192,7 @@ class Campus extends ChangeNotifier {
     if (me == null) return;
     polling?.cancel();
     polling = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!busy && ready) refresh(silent: true);
+      if (!busy && !refreshing && ready) refresh(silent: true);
     });
   }
 
@@ -161,12 +202,16 @@ class Campus extends ChangeNotifier {
     } else {
       // Gate clears the cached account on the signedOut event.
       await client!.auth.signOut(scope: SignOutScope.local);
+      if (restricted) clearSession();
     }
   }
 
-  void clearSession() {
+  void clearSession({bool blocked = false}) {
+    restricted = blocked;
     polling?.cancel();
     tick++;
+    _oldest.clear();
+    refreshing = false;
     state = {};
     student = null;
     offline = false;

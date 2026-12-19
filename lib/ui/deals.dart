@@ -392,6 +392,7 @@ class DealPage extends StatelessWidget {
       appBar: bar(
         'Review the deal',
         actions: [
+          reportAction(c, p),
           if (!fromChat)
             IconButton(
               tooltip: 'Message',

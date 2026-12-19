@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -13,6 +15,8 @@ part 'ui/welcome.dart';
 part 'ui/explore.dart';
 part 'ui/profile.dart';
 part 'ui/forms.dart';
+part 'ui/safety.dart';
+part 'ui/gallery.dart';
 part 'ui/deals.dart';
 part 'ui/messages.dart';
 
@@ -78,7 +82,11 @@ class SkillMate extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
-          child: ClipRect(child: child),
+          child: watch(
+            () => store.restricted
+                ? const RestrictedAccount()
+                : ClipRect(child: child),
+          ),
         ),
       ),
     ),

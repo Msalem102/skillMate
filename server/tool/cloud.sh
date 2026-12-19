@@ -3,5 +3,6 @@
 set -eu
 cd "$(dirname "$0")/../sql"
 printf 'begin;\n'
-cat 10_data.sql 20_wallet.sql 30_deals.sql 35_hold_reviews.sql 40_api.sql
+cat 10_data.sql 11_upgrades.sql 12_accounts.sql 13_sync.sql 16_rules.sql 17_samples.sql \
+    20_wallet.sql 30_deals.sql 35_hold_reviews.sql 36_moderation.sql 38_pages.sql 40_api.sql
 printf '\ncommit;\n'

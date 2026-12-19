@@ -18,7 +18,8 @@ begin
      if d.status='cancelled' then raise exception 'Conversation closed.'; end if;
      insert into messages(deal,author,body) values(d.id,me,p->>'body');
    elsif op='seen' then
-     update messages set seen=true where deal=d.id and author<>me and id<=(p->>'through')::bigint;
+     update messages set seen=true where deal=d.id and author<>me and not seen and id<=(p->>'through')::bigint;
+     if found then update deals set sync_xid=0 where id=d.id; end if;
      return d.id;
    elsif d.revision is distinct from (p->>'revision')::int then
      raise exception 'Terms changed. Review the latest agreement.';

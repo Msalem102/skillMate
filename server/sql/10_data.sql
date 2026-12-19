@@ -24,6 +24,8 @@ create table if not exists offers(
  art text not null default '', active boolean not null default true,
  created timestamptz not null default now());
 alter table offers add column if not exists revision integer not null default 1;
+-- The base table also predates the binary validator. 17_samples.sql adds
+-- the same validation trigger to new and upgraded installations.
 create table if not exists samples(
  offer uuid references offers, slot int check(slot between 0 and 3), data text not null
  check(length(data) between 20 and 550000 and data ~ '^[A-Za-z0-9+/=]+$'), primary key(offer,slot));
