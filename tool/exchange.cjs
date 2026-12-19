@@ -2,7 +2,7 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
- const url='http://127.0.0.1:8788/';
+ const url='http://127.0.0.1:'+(Number(process.argv[2]) || 8788)+'/';
  const errors=[];
  const page=async()=>{
   const p=await browser.newPage({viewport:{width:390,height:844}});

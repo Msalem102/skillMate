@@ -1,5 +1,6 @@
 // Invoked only by --test inside the disposable cluster. Never connect to a hosted URL.
 import assert from 'node:assert/strict'
+import { request } from 'node:http'
 import { crc32 } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -113,10 +114,59 @@ export async function checkPilot(db) {
         })
       }
     }
+    await use('pre_upgrade',checkBookmarksAndReads)
     await use('fresh_anon',checkRules)
     await use('restored',c=>use('restored',second=>checkPages(c,second)))
     await use('fresh',checkAccounts)
   } finally { await admin.end() }
+}
+
+async function checkBookmarksAndReads(c) {
+  const {rows,rpc,write}=helpers(c)
+  const [deal]=(await rpc(1,'state')).deals
+  const id=deal.offer
+  const save=(n,value)=>write(n,'save',{id,value})
+  await save(1,true)
+  await save(3,true)
+  const before=await rpc(3,'state',{version:2})
+  assert.deepEqual(before.saved,[id])
+  const refresh=({generation,since})=>rpc(3,'state',{version:2,generation,since})
+  await write(2,'archive',{id,revision:1})
+  const hidden=await refresh(before)
+  assert.notEqual(hidden.generation,before.generation)
+  assert(!hidden.offers.some(o=>o.id===id))
+  assert.equal(hidden.saved,null)
+  assert.equal((await rpc(3,'state')).saved,null)
+  assert.equal((await rpc(1,'state')).saved,null)
+  await assert.rejects(save(4,true),/unavailable/)
+  await save(1,false)
+  assert.deepEqual((await rpc(1,'state')).deals,[deal])
+  pass('archive hides saved IDs, blocks new saves and allows removal without losing deal history')
+  await write(2,'restore',{id,revision:2})
+  const restored=await refresh(hidden)
+  assert.equal(restored.generation,hidden.generation)
+  assert.deepEqual(restored.saved,[id])
+  assert.deepEqual((await rpc(3,'state')).saved,[id])
+  assert.equal((await refresh(restored)).saved,null)
+  for(const n of [1,4]) assert.equal((await rpc(n,'state')).saved,null)
+  pass('restore returns only retained bookmarks on both full and incremental refresh')
+
+  // sync_xid changes on EVERY write, including a rewrite of an unchanged seen flag.
+  const thread=()=>rows('select id,seen,sync_xid from sm.messages where deal=$1 order by id',[deal.id])
+  await write(1,'message',{id:deal.id,body:'My own unread message'})
+  await write(2,'message',{id:deal.id,body:'Read up to here'})
+  await write(2,'message',{id:deal.id,body:'Still unread'})
+  const original=await thread()
+  const ack={id:deal.id,through:original.at(-2).id}
+  await assert.rejects(write(3,'seen',ack),/unavailable/)
+  await write(1,'seen',ack)
+  const first=await thread()
+  assert.deepEqual(first.map(m=>m.seen),[true,true,true,false,true,false])
+  assert.deepEqual(first.filter((m,i)=>m.sync_xid!==original[i].sync_xid).map(m=>m.id),
+    [original[2].id,ack.through])
+  await write(1,'seen',ack) // write generates a fresh operation key
+  assert.deepEqual(await thread(),first)
+  pass('read changes only eligible incoming messages and a fresh repeat rewrites zero rows')
 }
 
 async function checkRules(c) {
@@ -195,13 +245,7 @@ async function checkRules(c) {
   await c.query(readFileSync('tool/review_pilot.sql','utf8'))
   assert.equal(await scalar("select count(*)::int from sm.messages where body='Last message'"),1)
   pass('offers, requests, images and messages enforce quotas after retry lookup and reset by window')
-  // A legal private ancillary PNG chunk makes an exact 400,000-byte fixture.
-  const tiny=Buffer.from(png,'base64')
-  const extra=Buffer.alloc(400000-tiny.length)
-  extra.writeUInt32BE(extra.length-12,0)
-  extra.write('skIl',4)
-  extra.writeUInt32BE(crc32(extra.subarray(4,-4)),extra.length-4)
-  const full=Buffer.concat([tiny.subarray(0,33),extra,tiny.subarray(33)]).toString('base64')
+  const full=maximumPng()
   assert.equal(await scalar('select sm.image_size($1)',[full]),400000)
   await c.query(`insert into sm.samples(offer,slot,data)
     select id,i,$1 from sm.offers cross join generate_series(0,3) i where owner=$2`,[full,user(3)])
@@ -309,4 +353,63 @@ async function checkAccounts(c) {
   assert.equal(await scalar('select sum(held+available)::int from sm.wallets'),90)
   assert.equal((await rpc(1,'state')).wallet.available,70)
   pass('private reporting, suspension, supervised release, closed identity and retained ledger')
+}
+
+function maximumPng() {
+  // A legal private ancillary PNG chunk makes an exact 400,000-byte fixture.
+  const tiny=Buffer.from(png,'base64')
+  const extra=Buffer.alloc(400000-tiny.length)
+  extra.writeUInt32BE(extra.length-12,0)
+  extra.write('skIl',4)
+  extra.writeUInt32BE(crc32(extra.subarray(4,-4)),extra.length-4)
+  return Buffer.concat([tiny.subarray(0,33),extra,tiny.subarray(33)]).toString('base64')
+}
+
+// Run last, against the disposable cluster only.
+export async function checkDemo(url,db) {
+  const endpoint=url+'rpc'
+  const headers={'content-type':'application/json'}
+  async function post(body,status,contentHeaders=headers) {
+    const response=await fetch(endpoint,{method:'POST',headers:contentHeaders,
+      body:typeof body==='string'?body:JSON.stringify(body),signal:AbortSignal.timeout(15000)})
+    assert.equal(response.status,status)
+    assert.match(response.headers.get('content-type'),/^application\/json/)
+    const json=await response.json()
+    if(status!==200) assert.equal(typeof json.error,'string')
+    return json
+  }
+  const read={student:2,action:'state',payload:{}}
+  await post(read,400,{'content-type':'broken'})
+  for(const body of ['{','null',[],{...read,student:0},{...read,payload:[]},
+    {...read,action:42},{...read,action:'save',payload:{key:randomUUID(),id:'bad-id',value:true}}]) {
+    await post(body,400)
+  }
+  pass('malformed demo JSON, bad fields and invalid identifiers return JSON 400')
+  const images=Array(4).fill(maximumPng())
+  const id=await post({...read,action:'offer',payload:{key:randomUUID(),...listing,images}},200)
+  assert.deepEqual(await post({...read,action:'samples',payload:{id}},200),images)
+  pass('the demo accepts and returns four exact 400 KB images')
+  const large=' '.repeat(2300000)
+  await post(large,413)
+  // Withhold the final chunk. The server must reject before end-of-body.
+  await new Promise((resolve,reject)=>{
+    const req=request(endpoint,{method:'POST',headers,signal:AbortSignal.timeout(5000)},res=>{
+      let body=''
+      res.on('data',chunk=>body+=chunk)
+      res.on('end',()=>{
+        req.destroy()
+        try {
+          assert.equal(res.statusCode,413)
+          assert.equal(typeof JSON.parse(body).error,'string')
+          resolve()
+        } catch(error) {reject(error)}
+      })
+    })
+    req.on('error',reject)
+    req.write(large)
+  })
+  pass('oversized requests return JSON 413 with a length or before the last chunk arrives')
+  await db.stop()
+  assert.deepEqual(await post(read,503),{error:'Demo database unavailable. Try again later.'})
+  pass('a valid demo request after PostgreSQL stops returns JSON 503 without connection details')
 }

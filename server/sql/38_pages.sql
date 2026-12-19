@@ -10,7 +10,8 @@ declare
  result jsonb;
 begin
  if options is not null then
-   select md5(me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
+   -- Refresh older clients' cached lists once when switching to active bookmarks.
+   select md5('active-saved:'||me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
      from cache_resets where scope in ('all',me::text);
    if generation is distinct from options->>'generation' then
      since:=0;
@@ -32,8 +33,10 @@ begin
        (active or owner=me or exists(select from deals where offer=x.id and requester=me))
        order by x.id desc limit page_size) o),
    'saved',(select jsonb_agg(s.offer order by s.offer desc) from
-     (select offer from saved where member=me and sync_xid>=since and
-       (cursor_keys is null or offer<(cursor_keys->>'saved')::uuid) order by offer desc limit page_size) s),
+     -- Restoring changes the offer, even though its bookmark is untouched.
+     (select b.offer from saved b join offers x on x.id=b.offer
+       where b.member=me and x.active and (b.sync_xid>=since or x.sync_xid>=since) and
+       (cursor_keys is null or b.offer<(cursor_keys->>'saved')::uuid) order by b.offer desc limit page_size) s),
    'movements',(select jsonb_agg(to_jsonb(m)-'sync_xid' order by m.id desc)
      from (select * from movements where me in (payer,recipient) and sync_xid>=since and
        (cursor_keys is null or id<(cursor_keys->>'movements')::bigint) order by id desc limit page_size) m),

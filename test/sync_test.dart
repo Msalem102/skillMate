@@ -7,6 +7,35 @@ import 'package:skillmate/main.dart';
 import 'package:skillmate/store.dart';
 
 void main() {
+  test('a saved offer disappears on archive and returns on restore', () async {
+    const id = 'poster';
+    const offer = {'id': id, 'created': '1', 'active': true};
+    var cache = <String, dynamic>{};
+    Future<void> refresh(String generation, String since, bool active) async {
+      cache = (await readChanges(
+        cache,
+        (_, payload) async => {
+          'me': 'student',
+          'generation': generation,
+          'since': since,
+          'page_size': 40,
+          'offers': active ? [offer] : null,
+          'saved': active ? [id] : null,
+        },
+        () => true,
+      ))!;
+    }
+
+    await refresh('a', '1', true);
+    expect(cache['saved'], [id]);
+    await refresh('b', '2', false);
+    expect(cache['saved'], isEmpty);
+    expect(cache['offers'], isEmpty);
+    await refresh('b', '3', true);
+    expect(cache['saved'], [id]);
+    expect(cache['offers'], [offer]);
+  });
+
   test(
     'pages use stable keys, retain history and deduplicate a replay',
     () async {

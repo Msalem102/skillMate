@@ -90,7 +90,11 @@ begin
    update offers set active=(op='restore'),revision=revision+1 where id=target;
  elsif op='save' then
    target:=(p->>'id')::uuid;
-   if (p->>'value')::bool then insert into saved values(me,target) on conflict do nothing;
+   if (p->>'value')::bool then
+     -- Serialize with archive. Removal remains possible while the offer is hidden.
+     perform 1 from offers where id=target and active for share;
+     if not found then raise exception 'Offer unavailable.'; end if;
+     insert into saved(member,offer) values(me,target) on conflict do nothing;
    else delete from saved where member=me and offer=target; end if;
  else target:=sm.deal_action(me,op,p); end if;
  return to_jsonb(target);

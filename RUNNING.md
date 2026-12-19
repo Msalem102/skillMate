@@ -23,7 +23,7 @@ Local data survives restarts under `server/.local/`. Do not share or commit this
 3. Once both agree, confirm completion on both sides. Post one review per person. The other student's rating updates. A direct exchange does not use credits.
 4. As Mohamed, find Elif's poster offer in **Explore**, select **Skill Hours**, describe the task and deadline, and keep the estimate at 60 minutes. Review and send. Elif opens Requests and approves.
 5. **Profile → Skill Hours** now shows Mohamed's initial 90 minutes split between 30 available and 60 reserved. Finish on both sides. Elif now has 60 to spend with Zeynep. Alternatively, request cancellation and have the other side consent to return the reservation.
-6. Use **Offer** to publish a skill, choose one or more methods, add work samples, then edit or archive it from Profile. Hearts save offers. Search also matches departments and names. The sliders filter by department and minimum rating.
+6. Use **Offer** to publish a skill, choose one or more methods, add work samples, then edit or archive it from Profile. Hearts save offers. Archiving hides the offer from saved lists. Restoring it brings back existing bookmarks. Search also matches departments and names. The sliders filter by department and minimum rating.
 
 If the initial request is already completed, make a new direct request. The test suite creates disposable databases, so running tests never resets your demo.
 
@@ -37,9 +37,12 @@ npm ci
 cd ..
 flutter analyze
 flutter test
+node --test server/tool/local_db.test.mjs
 node server/tool/start.mjs --test
 flutter build web --release --no-web-resources-cdn
 ```
+
+The startup tests deliberately fail database initialization and occupy a local port. An address-in-use message is expected. Check that both tests pass. The full backend suite uses its own temporary database and ports. Its final check stops that database to verify the demo's error response.
 
 The optional browser check needs Chrome and Playwright available to Node. It launches a disposable database, uses two independent browser sessions and saves screenshots in `build/`.
 
