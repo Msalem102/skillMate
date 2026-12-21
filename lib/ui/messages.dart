@@ -35,9 +35,7 @@ class _MessagesState extends State<Messages> {
         Builder(
           builder: (c) {
             final p = store.peer(d), ms = store.thread(d['id']);
-            final unread =
-                d['unread'] ??
-                ms.where((m) => m['author'] != store.me && !m['seen']).length;
+            final unread = store.unreadCount(d, ms);
             return panel(
               Row(
                 children: [
@@ -92,8 +90,61 @@ class Chat extends StatefulWidget {
 }
 
 class _ChatState extends State<Chat> with Inputs {
-  int through = 0;
+  int through = 0, failures = 0, pausedThrough = 0;
+  bool markingRead = false;
+  Timer? retry;
   bool sending = false, loading = false;
+
+  @override
+  void dispose() {
+    retry?.cancel();
+    super.dispose();
+  }
+
+  // Keep only one acknowledgement in flight. A failed write must not
+  // advance the confirmed message ID or trigger a tight rebuild loop.
+  void markRead(int id) {
+    if (id <= through ||
+        id <= pausedThrough ||
+        markingRead ||
+        retry != null ||
+        store.busy) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent != true) return;
+    markingRead = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (store.busy || !route!.isCurrent) {
+        markingRead = false;
+        return;
+      }
+      try {
+        await store.change('seen', {'id': widget.id, 'through': id});
+        through = id;
+        failures = 0;
+      } catch (_) {
+        if (!mounted) return;
+        if (failures < 3) {
+          retry = Timer(Duration(seconds: 2 << failures), () {
+            setState(() => retry = null);
+          });
+          failures++;
+        } else {
+          pausedThrough = id;
+          failures = 0;
+          toast(
+            context,
+            'Couldn’t mark messages as read. Reopen this chat to retry.',
+          );
+        }
+      } finally {
+        if (mounted) setState(() => markingRead = false);
+      }
+    });
+  }
+
   Future<void> earlier() async {
     setState(() => loading = true);
     try {
@@ -122,19 +173,7 @@ class _ChatState extends State<Chat> with Inputs {
     final unread = ms
         .where((m) => m['author'] != store.me && !m['seen'])
         .firstOrNull;
-    if (unread != null &&
-        unread['id'] > through &&
-        !store.busy &&
-        ModalRoute.of(c)!.isCurrent) {
-      through = unread['id'];
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !store.busy) {
-          act(c, 'seen', {'id': widget.id, 'through': through});
-        } else {
-          through = 0;
-        }
-      });
-    }
+    if (unread != null) markRead(unread['id']);
     return Scaffold(
       appBar: bar(p['name']),
       body: SafeArea(
@@ -221,7 +260,14 @@ class _ChatState extends State<Chat> with Inputs {
                       },
                     ),
             ),
-            if (d['status'] != 'cancelled')
+            if (d['peer_closed'] == true)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'This account is closed. You can still read past messages.',
+                ),
+              )
+            else if (d['status'] != 'cancelled')
               Container(
                 color: Colors.white,
                 padding: const EdgeInsets.all(14),

@@ -252,6 +252,23 @@ async function checkRules(c) {
   for(let i=0;i<4;i++) await write(3,'offer',{...listing,images:Array(4).fill(full)})
   await assert.rejects(write(3,'offer',listing),/8 MB/)
   pass('four exact 400 KB images per gallery and the 8 MB portfolio cap')
+
+  const stale={...listing,modes:['paid'],price:4350,wanted:'Guitar swap',images:[]}
+  const paid=await write(4,'offer',stale)
+  assert.equal(await scalar('select wanted from sm.offers where id=$1',[paid]),'')
+  await write(4,'offer',{...stale,id:paid,revision:1,modes:['swap']})
+  assert.equal((await rpc(5,'state')).offers.find(o=>o.id===paid).wanted,stale.wanted)
+  await write(4,'offer',{...stale,id:paid,revision:2})
+  assert.equal(await scalar('select wanted from sm.offers where id=$1',[paid]),'')
+  // Simulate a row written by a previous installation.
+  await c.query('alter table sm.offers disable trigger normalize')
+  try {
+    await c.query('update sm.offers set wanted=$2 where id=$1',[paid,stale.wanted])
+  } finally { await c.query('alter table sm.offers enable trigger normalize') }
+  for (const version of [1,2]) {
+    assert.equal((await rpc(5,'state',{version})).offers.find(o=>o.id===paid).wanted,'')
+  }
+  pass('non-swap offers discard hidden text and both response versions hide legacy values')
 }
 
 async function checkPages(c,second) {
@@ -345,6 +362,9 @@ async function checkAccounts(c) {
   await assert.rejects(manage(2,'close'),/Resolve active/)
   assert.equal((await rpc(1,'state')).wallet.held,60)
   await c.query(`select sm.resolve_hold(id,updated,'release','Reviewer','No delivery') from sm.deals where id=$1`,[active.id])
+  const before=await rpc(1,'state',{version:2})
+  assert.equal(before.deals.find(d=>d.id===first.id).peer_closed,false)
+  const draft={...first,score:5,body:'Delayed public review'}
   await manage(2,'close')
   await assert.rejects(write(2,'profile',{name:'Back',year:'2',department:'Math'}),/closed/)
   await c.query('delete from auth.users where id=$1',[user(2)])
@@ -353,6 +373,17 @@ async function checkAccounts(c) {
   assert.equal(await scalar('select sum(held+available)::int from sm.wallets'),90)
   assert.equal((await rpc(1,'state')).wallet.available,70)
   pass('private reporting, suspension, supervised release, closed identity and retained ledger')
+  const after=await rpc(1,'state',{version:2,generation:before.generation,since:before.since})
+  assert.notEqual(after.generation,before.generation)
+  for (const state of [after,await rpc(1,'state')]) {
+    assert.equal(state.deals.find(d=>d.id===first.id).peer_closed,true)
+  }
+  await assert.rejects(write(1,'message',{id:first.id,body:'Delayed message'}),/account is closed/)
+  await assert.rejects(write(1,'review',draft),/account is closed/)
+  assert.equal(await scalar('select count(*)::int from sm.messages where deal=$1',[first.id]),0)
+  assert.equal((await rpc(3,'state',{version:2})).reviews,null)
+  await write(1,'report',{subject:user(2),reason:'Report after closure'})
+  pass('closure disables messages and new public reviews while retaining reporting and history')
 }
 
 function maximumPng() {

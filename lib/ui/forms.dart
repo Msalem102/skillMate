@@ -161,7 +161,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
       'title': value('title'),
       'description': value('description'),
       'price': modes.contains('paid') ? price() : 0,
-      'wanted': value('wanted'),
+      'wanted': modes.contains('swap') ? value('wanted') : '',
     });
     if (mounted && id != null) {
       toast(context, 'Your skill is published.');
@@ -379,7 +379,18 @@ class _ProposalState extends State<Proposal> with Inputs {
   }
 
   @override
-  Widget build(BuildContext c) {
+  Widget build(BuildContext c) => watch(() {
+    if (widget.existing == null && o['id'] != null) {
+      final live = store.activeOffer(o['id']);
+      if (live == null) return unavailableOffer();
+      if (o['revision'] != live['revision']) {
+        return unavailableOffer(changed: true);
+      }
+    }
+    return form(c);
+  });
+
+  Widget form(BuildContext c) {
     final name = firstName(
       widget.existing == null
           ? store.profile(o['owner'])
@@ -427,7 +438,7 @@ class _ProposalState extends State<Proposal> with Inputs {
             child: const Text('Edit details'),
           ),
         ] else ...[
-          title(o['title']),
+          title(t['title'] ?? o['title']),
           gap,
           labelled(
             widget.question

@@ -65,6 +65,7 @@ String humanError(Object e) {
 final store = Campus();
 
 class Campus extends ChangeNotifier {
+  final session = ValueNotifier<int>(0);
   SupabaseClient? client;
   RowData state = {};
   int? student;
@@ -79,11 +80,20 @@ class Campus extends ChangeNotifier {
   RowData profile(String id) =>
       rows('profiles').firstWhere((p) => p['id'] == id);
   RowData offer(String id) => rows('offers').firstWhere((p) => p['id'] == id);
+  RowData? activeOffer(String id) => rows(
+    'offers',
+  ).where((o) => o['id'] == id && o['active'] == true).firstOrNull;
   RowData deal(String id) => rows('deals').firstWhere((p) => p['id'] == id);
   RowData peer(RowData d) =>
       profile(d['requester'] == me ? d['helper'] : d['requester']);
   List<RowData> thread(String id) =>
       rows('messages').where((m) => m['deal'] == id).toList();
+  int unreadCount(RowData deal, [List<RowData>? loaded]) =>
+      deal['unread'] ??
+      (loaded ?? thread(deal['id']))
+          .where((m) => m['author'] != me && !m['seen'])
+          .length;
+  bool get hasUnread => rows('deals').any((d) => unreadCount(d) > 0);
   bool saved(String id) => (state['saved'] ?? []).contains(id);
   List<RowData> reviews(String id) =>
       rows('reviews').where((r) => r['target'] == id).toList();
@@ -215,11 +225,18 @@ class Campus extends ChangeNotifier {
     state = {};
     student = null;
     offline = false;
+    busy = false;
+    session.value++;
     notifyListeners();
   }
 
   Future<String> change(String action, RowData args) async {
     if (busy) throw 'An update is already in progress.';
+    final started = session.value;
+    void checkSession() {
+      if (session.value != started) throw 'Your session has ended.';
+    }
+
     busy = true;
     notifyListeners();
     final payload = {...args, 'key': const Uuid().v4()};
@@ -228,18 +245,24 @@ class Campus extends ChangeNotifier {
       try {
         result = await call(action, payload);
       } on TimeoutException {
+        checkSession();
         result = await call(action, payload);
       } on http.ClientException {
+        checkSession();
         result = await call(action, payload);
       }
+      checkSession();
       await refresh(silent: true);
+      checkSession();
       return result as String;
     } catch (e) {
-      await refresh(silent: true);
+      if (session.value == started) await refresh(silent: true);
       rethrow;
     } finally {
-      busy = false;
-      notifyListeners();
+      if (session.value == started) {
+        busy = false;
+        notifyListeners();
+      }
     }
   }
 }

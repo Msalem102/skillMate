@@ -227,7 +227,7 @@ class Wallet extends StatelessWidget {
         gap,
         panel(
           txt(
-            'Earn time by helping someone. Spend it with any student. A reservation moves to the helper only after you both confirm completion.',
+            'Earn time by helping someone. Spend it with any student. Normally, both students confirm completion. In a dispute, a reviewer can pay the helper or return the minutes.',
             13,
           ),
           color: mint,
@@ -271,17 +271,41 @@ class Wallet extends StatelessWidget {
   });
 }
 
-class OfferDetail extends StatefulWidget {
+Widget unavailableOffer({bool changed = false}) => Scaffold(
+  appBar: bar('Offer'),
+  body: scroll([
+    title(changed ? 'This offer has changed.' : 'This offer is unavailable.'),
+    gap,
+    sub(
+      changed
+          ? 'Go back and check the updated details before requesting.'
+          : 'Existing deals are still in Requests.',
+    ),
+  ]),
+);
+
+class OfferDetail extends StatelessWidget {
   const OfferDetail(this.id, {super.key});
   final String id;
   @override
-  State<OfferDetail> createState() => _OfferDetailState();
+  Widget build(BuildContext context) => watch(() {
+    final offer = store.activeOffer(id);
+    if (offer == null) return unavailableOffer();
+    return _PublishedOffer(offer, key: ValueKey((id, offer['revision'])));
+  });
 }
 
-class _OfferDetailState extends State<OfferDetail> {
-  late final RowData o = store.offer(widget.id);
+class _PublishedOffer extends StatefulWidget {
+  const _PublishedOffer(this.offer, {super.key});
+  final RowData offer;
+  @override
+  State<_PublishedOffer> createState() => _PublishedOfferState();
+}
+
+class _PublishedOfferState extends State<_PublishedOffer> {
+  RowData get o => widget.offer;
   late final Future<List> photos = store
-      .call('samples', {'id': widget.id})
+      .call('samples', {'id': o['id']})
       .then((v) => v as List);
   @override
   Widget build(BuildContext c) {

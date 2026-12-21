@@ -86,14 +86,7 @@ class _HomeState extends State<Home> {
                                   child: Badge(
                                     isLabelVisible:
                                         (i == 1 && store.hasOfferNotices) ||
-                                        i == 3 &&
-                                            store
-                                                .rows('messages')
-                                                .any(
-                                                  (m) =>
-                                                      !m['seen'] &&
-                                                      m['author'] != store.me,
-                                                ),
+                                        (i == 3 && store.hasUnread),
                                     backgroundColor: orange,
                                     child: art(
                                       '1_161_Icon${[5, 6, 0, 7, 8][i]}.svg',
@@ -227,7 +220,7 @@ class _ExploreState extends State<Explore> {
         o['title'],
         o['category'],
         o['description'],
-        o['wanted'],
+        if (o['modes'].contains('swap')) o['wanted'],
         owner['name'],
         owner['department'],
       ].join(' ').toLowerCase().contains(query.trim().toLowerCase());

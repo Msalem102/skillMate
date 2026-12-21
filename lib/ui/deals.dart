@@ -2,6 +2,7 @@ part of '../main.dart';
 
 bool canReview(RowData d) =>
     d['status'] == 'completed' &&
+    d['peer_closed'] != true &&
     !store
         .rows('reviews')
         .any((r) => r['deal'] == d['id'] && r['author'] == store.me);
@@ -276,7 +277,7 @@ class Summary extends StatelessWidget {
           if (t['mode'] == 'hours') ...[
             gap,
             sub(
-              'Minutes are reserved when both agree and transferred after both confirm completion.',
+              'Minutes are reserved when both agree. Both confirm completion, or a reviewer can resolve a dispute.',
             ),
           ],
         ]),
@@ -395,7 +396,9 @@ class DealPage extends StatelessWidget {
           reportAction(c, p),
           if (!fromChat)
             IconButton(
-              tooltip: 'Message',
+              tooltip: d['peer_closed'] == true
+                  ? 'View conversation'
+                  : 'Message',
               onPressed: () => go(c, Chat(id, fromDeal: true)),
               icon: const Icon(Icons.chat_bubble_outline),
             ),
@@ -486,7 +489,9 @@ class DealPage extends StatelessWidget {
           ],
         ] else if (canReview(d))
           button('Leave a review', () => go(c, Review(d))),
-        if (!fromChat && d['status'] != 'cancelled') ...[
+        if (!fromChat &&
+            d['status'] != 'cancelled' &&
+            d['peer_closed'] != true) ...[
           gap,
           button(
             'Message $name',
@@ -532,7 +537,19 @@ class _ReviewState extends State<Review> with Inputs {
   int score = 0;
   final tags = <String>{};
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => watch(() {
+    if (store.deal(widget.d['id'])['peer_closed'] == true) {
+      return Scaffold(
+        appBar: bar('Deal completed'),
+        body: scroll([
+          title('This account is closed. Reviews are unavailable.'),
+        ]),
+      );
+    }
+    return reviewForm(c);
+  });
+
+  Widget reviewForm(BuildContext c) => Scaffold(
     appBar: bar('Deal completed'),
     body: scroll([
       Center(child: art('1_498_SuccessIcon.svg', w: 92, h: 92)),

@@ -49,6 +49,7 @@ Future<void> openSignup(
           request: request,
           headers: {'content-type': 'application/json'},
         );
+        if (request.url.path == '/auth/v1/logout') return reply({});
         final body = jsonDecode(request.body);
         switch (request.url.path) {
           case '/auth/v1/signup':
@@ -260,4 +261,35 @@ void main() {
     expect(find.byType(ProfileForm), findsNothing);
     store.clearSession();
   });
+
+  testWidgets(
+    'a sign-out event discards a private form before the next login',
+    (tester) async {
+      await openSignup(tester, returning: true);
+      Future<void> signIn() async {
+        await tap(tester, 'Already have an account? Sign in');
+        await credentials(tester);
+        await tap(tester, 'Sign in');
+        expect(find.byType(Home), findsOneWidget);
+      }
+
+      await signIn();
+      await tap(tester, 'Profile');
+      await tester.tap(find.byTooltip('Edit profile'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Private draft');
+      await store.client!.auth.signOut(scope: SignOutScope.local);
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
+      expect(store.me, isNull);
+      expect(find.text('Private draft', skipOffstage: false), findsNothing);
+      await signIn();
+      expect(find.byType(ProfileForm, skipOffstage: false), findsNothing);
+      expect(Navigator.canPop(tester.element(find.byType(Home))), isFalse);
+      store.clearSession();
+    },
+  );
 }

@@ -18,6 +18,7 @@ begin
    if cardinality(new.modes) is distinct from (select count(distinct m) from unnest(new.modes) m)
       or array_ndims(new.modes)<>1 then raise exception 'Choose distinct exchange methods.'; end if;
    if 'swap'=any(new.modes) and coalesce(new.wanted,'')='' then raise exception 'Choose a skill in return.'; end if;
+   if not 'swap'=any(new.modes) then new.wanted:=''; end if;
  when 'terms' then
    new.description:=clean(new.description); new.give:=clean(new.give);
    new.deadline:=clean(new.deadline); new.place:=clean(new.place);

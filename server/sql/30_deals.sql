@@ -14,6 +14,11 @@ begin
    select * into d from deals where id=(p->>'id')::uuid and me in (helper,requester) for update;
    if not found then raise exception 'Request unavailable.'; end if;
    other:=case when me=d.helper then d.requester else d.helper end;
+   -- Closure locks this same deal before redacting it. Check after taking the
+   -- lock so an old draft cannot add new content once that transaction commits.
+   if op in ('message','review') and exists(
+     select from restrictions where member=other and status='closed'
+   ) then raise exception 'This student’s account is closed.'; end if;
    if op='message' then
      if d.status='cancelled' then raise exception 'Conversation closed.'; end if;
      insert into messages(deal,author,body) values(d.id,me,p->>'body');

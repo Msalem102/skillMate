@@ -32,7 +32,18 @@ Future<void> main() async {
 class SkillMate extends StatelessWidget {
   const SkillMate({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) {
+    final initial = store.session.value;
+    // Replace the entire navigator, including open forms and dialogs, when
+    // a session ends. Ordinary data refreshes leave the current route intact.
+    return ValueListenableBuilder<int>(
+      valueListenable: store.session,
+      builder: (_, session, _) => app(session, session == initial),
+    );
+  }
+
+  Widget app(int session, bool showIntro) => MaterialApp(
+    key: ValueKey(session),
     title: 'SkillMate',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
@@ -90,18 +101,19 @@ class SkillMate extends StatelessWidget {
         ),
       ),
     ),
-    home: const Gate(),
+    home: Gate(showIntro: showIntro),
   );
 }
 
 class Gate extends StatefulWidget {
-  const Gate({super.key});
+  const Gate({super.key, this.showIntro = true});
+  final bool showIntro;
   @override
   State<Gate> createState() => _GateState();
 }
 
 class _GateState extends State<Gate> {
-  bool intro = true;
+  late bool intro = widget.showIntro;
   StreamSubscription<AuthState>? subscription;
   String? loadingUser;
   String? failure;
@@ -115,11 +127,18 @@ class _GateState extends State<Gate> {
     subscription = auth.onAuthStateChange.listen(
       (event) {
         if (event.event == AuthChangeEvent.signedOut) {
+          // A new listener can receive the previous sign-out again. The new
+          // navigator is already clean and must not replace itself in a loop.
+          if (auth.currentSession != null ||
+              (store.me == null && loadingUser == null && failure == null)) {
+            return;
+          }
           loadingUser = null;
           failure = null;
           intro = false;
           store.clearSession();
-        } else if (event.session != null) {
+        } else if (event.session != null &&
+            event.session!.user.id == auth.currentUser?.id) {
           loadAccount(event.session!.user.id);
         }
       },
@@ -144,7 +163,11 @@ class _GateState extends State<Gate> {
 
   Future<void> loadAccount(String id) async {
     if (loadingUser == id || store.me == id) return;
-    if (store.me != null) store.clearSession();
+    if (store.me != null) {
+      // The replacement Gate reads the new account from currentSession.
+      store.clearSession();
+      return;
+    }
     setState(() {
       loadingUser = id;
       intro = false;

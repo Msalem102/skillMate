@@ -10,8 +10,8 @@ declare
  result jsonb;
 begin
  if options is not null then
-   -- Refresh older clients' cached lists once when switching to active bookmarks.
-   select md5('active-saved:'||me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
+   -- Refresh previously cached offers and deals once for the new public fields.
+   select md5('peer-closure-v1:'||me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
      from cache_resets where scope in ('all',me::text);
    if generation is distinct from options->>'generation' then
      since:=0;
@@ -25,7 +25,9 @@ begin
      (select count(*) from deals where status='completed' and p.id in (helper,requester))) order by p.id desc)
      from (select * from profiles where sync_xid>=since and
        (cursor_keys is null or id<(cursor_keys->>'profiles')::uuid) order by id desc limit page_size) p),
-   'offers',(select jsonb_agg((to_jsonb(o)-'sync_xid')||jsonb_build_object('samples',
+   'offers',(select jsonb_agg((to_jsonb(o)-'sync_xid')||jsonb_build_object(
+      'wanted',case when 'swap'=any(o.modes) then o.wanted else '' end,
+      'samples',
       (select count(*) from samples where offer=o.id)) order by
       case when page_size is null then o.created end desc,o.id desc)
      from (select * from offers x where sync_xid>=since and
@@ -41,6 +43,8 @@ begin
      from (select * from movements where me in (payer,recipient) and sync_xid>=since and
        (cursor_keys is null or id<(cursor_keys->>'movements')::bigint) order by id desc limit page_size) m),
    'deals',(select jsonb_agg((to_jsonb(d)-'sync_xid')||jsonb_build_object(
+       'peer_closed',exists(select from restrictions where status='closed'
+         and member=case when d.requester=me then d.helper else d.requester end),
        'terms',to_jsonb(t),'offer_notice',to_jsonb(n),
        'hold_review',case when h.deal is null then null when h.decision is null then 'pending'
          when h.operator_name is not null then h.decision else 'mutual' end)

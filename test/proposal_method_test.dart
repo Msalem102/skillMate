@@ -19,7 +19,7 @@ void main() {
     };
     final offer = <String, dynamic>{
       'owner': 'helper',
-      'title': 'Logo design',
+      'title': 'Renamed listing',
       'modes': ['free'],
       'minutes': 60,
     };
@@ -46,10 +46,13 @@ void main() {
     expect(find.text('Free help'), findsOneWidget);
     expect(find.text('Skill Hours'), findsOneWidget);
     expect(find.text('Skill Minutes to transfer'), findsOneWidget);
+    expect(find.text('Logo design'), findsOneWidget);
+    expect(find.text('Renamed listing'), findsNothing);
     await tester.enterText(find.widgetWithText(TextField, 'Friday'), 'Monday');
     await tester.tap(find.text('Next: review the deal'));
     await tester.pumpAndSettle();
     expect(find.text('Monday'), findsOneWidget);
+    expect(find.text('Logo design'), findsOneWidget);
     expect(find.text('Skill Hours'), findsOneWidget);
     expect(find.text('Send revised terms'), findsOneWidget);
   });

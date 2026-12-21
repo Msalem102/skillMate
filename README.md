@@ -2,7 +2,7 @@
 
 **A skill exchange platform for university students.**
 
-SkillMate helps students find classmates who can help them, and offer their own skills in return. Swap skills, pay a fair price, or help each other for free.
+SkillMate helps students find classmates who can help them and offer their own skills in return. Swap skills, earn and spend Skill Hours, arrange a price directly or help each other for free.
 
 | | |
 |---|---|
@@ -29,17 +29,18 @@ Students on the same campus have many useful skills, like design, coding, photog
 
 ## The solution
 
-SkillMate makes those skills visible. Each student has a profile that shows what they can do, with examples of their work and reviews. When you need help, you can work with someone in one of three ways:
+SkillMate makes those skills visible. Each student has a profile that shows what they can do, with examples of their work and reviews. Students can choose from four ways to work together.
 
 | Way to work | How it works |
 |---|---|
 | 🔁 **Swap** | Trade skills. *"I'll edit your video, you design my poster."* |
+| 🕒 **Skill Hours** | Earn time by helping one student and spend it with another. |
 | 💳 **Paid** | Pay a fair price that is shown upfront. |
 | 🤝 **Free help** | Get help from students who want to give back. |
 
 ## Main features
 
-- **Verified student profiles**: name, department, year, skills, work examples and reviews
+- **Student profiles** show a name, department, year, skills, work examples and reviews. Hosted signup verifies an email address. University enrollment is self-reported.
 - **Explore by category**: design, coding, photography, languages, tutoring and more
 - **Requests and deals**: both students agree on what, when and how before work starts
 - **Fair-swap check**: shows whether a swap is balanced in time and effort
@@ -65,13 +66,9 @@ Find a skill  →  Compare helpers  →  Send a request  →  Agree on the deal 
 
 The prototype includes an animated splash screen, two onboarding pages, sign-up, Explore, profiles, requests, the deal flow, messages and reviews.
 
-## Repository contents
+## Run the app
 
-```
-skillMate/
-├── README.md        Project overview (this file)
-└── SkillMate.pdf    Full project document
-```
+The [running guide](RUNNING.md) covers the local demo, development checks and project folders. The [hosting guide](docs/hosting.md) covers email confirmation and the hosted database.
 
 ---
 
