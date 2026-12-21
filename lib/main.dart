@@ -7,21 +7,28 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'skill_hours.dart';
 import 'store.dart';
 
 part 'ui/common.dart';
+part 'ui/theme.dart';
 part 'ui/welcome.dart';
 part 'ui/explore.dart';
+part 'ui/offer_sort.dart';
 part 'ui/profile.dart';
+part 'ui/wallet.dart';
 part 'ui/forms.dart';
 part 'ui/safety.dart';
 part 'ui/gallery.dart';
 part 'ui/deals.dart';
+part 'ui/action_inbox.dart';
 part 'ui/messages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await appearance.load();
   if (url.isNotEmpty) {
     final supabase = await Supabase.initialize(url: url, publishableKey: key);
     store.client = supabase.client;
@@ -38,58 +45,22 @@ class SkillMate extends StatelessWidget {
     // a session ends. Ordinary data refreshes leave the current route intact.
     return ValueListenableBuilder<int>(
       valueListenable: store.session,
-      builder: (_, session, _) => app(session, session == initial),
+      builder: (_, session, _) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: appearance,
+        builder: (_, mode, _) => app(session, session == initial, mode),
+      ),
     );
   }
 
-  Widget app(int session, bool showIntro) => MaterialApp(
+  Widget app(int session, bool showIntro, ThemeMode mode) => MaterialApp(
     key: ValueKey(session),
     title: 'SkillMate',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'Poppins',
-      scaffoldBackgroundColor: paper,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: navy,
-        primary: navy,
-        surface: paper,
-      ),
-      textTheme: ThemeData.light().textTheme.apply(
-        fontFamily: 'Poppins',
-        bodyColor: navy,
-        displayColor: navy,
-      ),
-      appBarTheme: const AppBarTheme(
-        centerTitle: true,
-        backgroundColor: paper,
-        foregroundColor: navy,
-        scrolledUnderElevation: 0,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Poppins',
-          color: navy,
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: navy),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        hintStyle: style(14, c: muted),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
-        ),
-        enabledBorder: border(line),
-        focusedBorder: border(blue),
-        border: border(line),
-      ),
-    ),
+    theme: lightTheme,
+    darkTheme: darkTheme,
+    themeMode: mode,
     builder: (context, child) => ColoredBox(
-      color: const Color(0xffdfe5f2),
+      color: context.dark ? const Color(0xff0a0e18) : const Color(0xffdfe5f2),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),

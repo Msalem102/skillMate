@@ -96,6 +96,8 @@ class Profile extends StatelessWidget {
         color: navy,
         tap: () => go(c, const Wallet()),
       ),
+      gap,
+      const _AppearanceSetting(),
       space,
       title('My skills', 16),
       gap,
@@ -134,7 +136,7 @@ class Profile extends StatelessWidget {
           panel(
             Row(
               children: [
-                const Icon(Icons.archive_outlined, color: muted, size: 20),
+                Icon(Icons.archive_outlined, color: c.muted, size: 20),
                 hgap,
                 Expanded(child: txt(o['title'], 14, FontWeight.w600)),
                 TextButton(
@@ -198,77 +200,65 @@ class Profile extends StatelessWidget {
   }
 }
 
-class Wallet extends StatelessWidget {
-  const Wallet({super.key});
+class _AppearanceSetting extends StatelessWidget {
+  const _AppearanceSetting();
+
   @override
-  Widget build(BuildContext c) => watch(() {
-    final wallet = store.state['wallet'];
-    return Scaffold(
-      appBar: bar('Skill Hours'),
-      body: scroll([
-        panel(
-          col([
-            txt('Available to spend', 14, FontWeight.w500, Colors.white),
-            txt(
-              duration(wallet['available']),
-              35,
-              FontWeight.w700,
-              Colors.white,
-            ),
-            txt(
-              '${duration(wallet['held'])} reserved in active deals',
-              13,
-              FontWeight.w400,
-              Colors.white,
-            ),
-          ]),
-          color: navy,
+  Widget build(BuildContext c) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: appearance,
+    builder: (context, mode, _) => panel(
+      ListTile(
+        leading: Icon(
+          c.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
         ),
-        gap,
-        panel(
-          txt(
-            'Earn time by helping someone. Spend it with any student. Normally, both students confirm completion. In a dispute, a reviewer can pay the helper or return the minutes.',
-            13,
-          ),
-          color: mint,
+        title: title('Appearance', 15),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [sub(_labels[mode]!, 14), const Icon(Icons.expand_more)],
         ),
-        space,
-        title('Activity'),
-        gap,
-        if (store.rows('movements').isEmpty)
-          empty('No activity yet', 'Offer a skill to start earning time.'),
-        for (final m in store.rows('movements')) ...[
-          Builder(
-            builder: (c) {
-              final d = m['deal'] == null ? null : store.deal(m['deal']);
-              final label = switch (m['kind']) {
-                'allocation' => 'Demo allocation',
-                'hold' => 'Reserved',
-                'release' => 'Returned',
-                _ => m['recipient'] == store.me ? 'Earned' : 'Spent',
-              };
-              return panel(
-                Row(
-                  children: [
-                    Expanded(
-                      child: col([
-                        title(label, 15),
-                        if (d != null) sub(d['terms']['title']),
-                        sub(dateLabel(m['created'])),
-                      ]),
-                    ),
-                    title(duration(m['minutes']), 16),
-                  ],
+      ),
+      pad: 0,
+      tap: () async {
+        final selected = await showModalBottomSheet<ThemeMode>(
+          context: c,
+          showDragHandle: true,
+          builder: (sheet) => SafeArea(
+            child: col([
+              for (final entry in _labels.entries)
+                ListTile(
+                  leading: Icon(switch (entry.key) {
+                    ThemeMode.system => Icons.brightness_auto_outlined,
+                    ThemeMode.light => Icons.light_mode_outlined,
+                    ThemeMode.dark => Icons.dark_mode_outlined,
+                  }),
+                  title: Text(entry.value),
+                  subtitle: entry.key == ThemeMode.system
+                      ? const Text('Follow this device’s appearance')
+                      : null,
+                  selected: entry.key == mode,
+                  trailing: entry.key == mode ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(sheet, entry.key),
                 ),
-                tap: d == null ? null : () => go(c, DealPage(d['id'])),
-              );
-            },
+            ]),
           ),
-          gap,
-        ],
-      ]),
-    );
-  });
+        );
+        if (selected == null) return;
+        final saved = await appearance.select(selected);
+        if (!saved && c.mounted) {
+          toast(
+            c,
+            'Appearance changed for this session only. Couldn’t save the setting.',
+          );
+        }
+      },
+    ),
+  );
+
+  static const _labels = {
+    ThemeMode.system: 'System',
+    ThemeMode.light: 'Light',
+    ThemeMode.dark: 'Dark',
+  };
 }
 
 Widget unavailableOffer({bool changed = false}) => Scaffold(
@@ -324,7 +314,7 @@ class _PublishedOfferState extends State<_PublishedOffer> {
               }),
               icon: Icon(
                 store.saved(o['id']) ? Icons.favorite : Icons.favorite_outline,
-                color: navy,
+                color: c.colors.onSurface,
               ),
             ),
           ),
@@ -366,7 +356,7 @@ class _PublishedOfferState extends State<_PublishedOffer> {
         space,
         title(o['title']),
         gap,
-        txt(o['description'], 13, FontWeight.w400, muted),
+        txt(o['description'], 13, FontWeight.w400, c.muted),
         gap,
         sub('Estimated time · ${duration(o['minutes'])}'),
         space,

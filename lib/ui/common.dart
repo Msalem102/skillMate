@@ -13,22 +13,20 @@ const navy = Color(0xff2c3a67),
 const gap = SizedBox(height: 12),
     space = SizedBox(height: 22),
     hgap = SizedBox(width: 10);
-TextStyle style(
-  double size, {
-  Color c = navy,
-  FontWeight w = FontWeight.w400,
-}) => TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.36);
+TextStyle style(double size, {Color? c, FontWeight w = FontWeight.w400}) =>
+    TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.36);
 Text txt(
   String s, [
   double size = 14,
   FontWeight w = FontWeight.w400,
-  Color color = navy,
+  Color? color,
 ]) => Text(
   s,
   style: style(size, c: color, w: w),
 );
 Text title(String s, [double size = 17]) => txt(s, size, FontWeight.w700);
-Text sub(String s, [double size = 12]) => txt(s, size, FontWeight.w400, muted);
+Widget sub(String s, [double size = 12]) =>
+    Builder(builder: (c) => txt(s, size, FontWeight.w400, c.muted));
 OutlineInputBorder border(Color c) => OutlineInputBorder(
   borderRadius: BorderRadius.circular(16),
   borderSide: BorderSide(color: c),
@@ -53,23 +51,25 @@ Widget watch(Widget Function() builder) =>
     ListenableBuilder(listenable: store, builder: (_, _) => builder());
 Widget panel(
   Widget child, {
-  Color color = Colors.white,
+  Color? color,
   double pad = 16,
   double radius = 20,
   VoidCallback? tap,
   Color? outline,
-}) => Material(
-  color: color,
-  clipBehavior: Clip.antiAlias,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(radius),
-    side: outline == null
-        ? BorderSide.none
-        : BorderSide(color: outline, width: 1.5),
-  ),
-  child: InkWell(
-    onTap: tap,
-    child: Padding(padding: EdgeInsets.all(pad), child: child),
+}) => Builder(
+  builder: (c) => Material(
+    color: color ?? c.card,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: outline == null
+          ? BorderSide.none
+          : BorderSide(color: outline, width: 1.5),
+    ),
+    child: InkWell(
+      onTap: tap,
+      child: Padding(padding: EdgeInsets.all(pad), child: child),
+    ),
   ),
 );
 Widget col(List<Widget> children, {bool center = false}) => Column(
@@ -81,43 +81,56 @@ Widget col(List<Widget> children, {bool center = false}) => Column(
 );
 Widget scroll(List<Widget> children, {double top = 16}) =>
     ListView(padding: EdgeInsets.fromLTRB(20, top, 20, 30), children: children);
-Widget button(
-  String text,
-  VoidCallback? onTap, {
-  bool outline = false,
-  Color color = navy,
-}) => SizedBox(
-  width: double.infinity,
-  child: OutlinedButton(
-    onPressed: onTap,
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 54),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-      backgroundColor: onTap == null
-          ? line
-          : outline
-          ? Colors.transparent
-          : color,
-      foregroundColor: outline ? color : Colors.white,
-      side: outline ? BorderSide(color: color, width: 1.6) : BorderSide.none,
-      textStyle: style(15, w: FontWeight.w600).copyWith(fontFamily: 'Poppins'),
+Widget button(String text, VoidCallback? onTap, {bool outline = false}) =>
+    Builder(
+      builder: (c) {
+        final color = c.colors.primary;
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 54),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+              backgroundColor: onTap == null
+                  ? c.line
+                  : outline
+                  ? Colors.transparent
+                  : color,
+              foregroundColor: outline ? color : c.colors.onPrimary,
+              side: outline
+                  ? BorderSide(color: color, width: 1.6)
+                  : BorderSide.none,
+              textStyle: style(
+                15,
+                w: FontWeight.w600,
+              ).copyWith(fontFamily: 'Poppins'),
+            ),
+            child: Text(text, textAlign: TextAlign.center),
+          ),
+        );
+      },
+    );
+Widget pill(String label, bool active, VoidCallback onTap) => Builder(
+  builder: (c) => Semantics(
+    selected: active,
+    button: true,
+    child: panel(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: txt(
+          label,
+          13,
+          FontWeight.w500,
+          active ? c.colors.onPrimary : c.colors.onSurface,
+        ),
+      ),
+      color: active ? c.colors.primary : c.card,
+      outline: active ? null : c.line,
+      radius: 24,
+      pad: 8,
+      tap: onTap,
     ),
-    child: Text(text, textAlign: TextAlign.center),
-  ),
-);
-Widget pill(String label, bool active, VoidCallback onTap) => Semantics(
-  selected: active,
-  button: true,
-  child: panel(
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      child: txt(label, 13, FontWeight.w500, active ? Colors.white : navy),
-    ),
-    color: active ? navy : Colors.white,
-    outline: active ? null : line,
-    radius: 24,
-    pad: 8,
-    tap: onTap,
   ),
 );
 Widget field(
@@ -154,7 +167,12 @@ AppBar bar(String s, {List<Widget>? actions}) => AppBar(
     builder: (c) => IconButton(
       tooltip: 'Back',
       onPressed: () => Navigator.maybePop(c),
-      icon: art('1_281_BackButton.svg', w: 12, h: 20),
+      icon: art(
+        '1_281_BackButton.svg',
+        w: 12,
+        h: 20,
+        color: c.colors.onSurface,
+      ),
     ),
   ),
 );
@@ -180,45 +198,51 @@ Widget avatar(RowData p, [double size = 42]) {
   );
 }
 
-Widget badge(String mode, [int price = 0]) {
-  final (bg, fg) = switch (mode) {
-    'swap' => (mint, const Color(0xff0f6b4a)),
-    'paid' => (peach, const Color(0xffb23a12)),
-    'hours' => (const Color(0xffeee5ff), const Color(0xff614499)),
-    _ => (ice, const Color(0xff1e4f8f)),
-  };
-  return Container(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(14),
-      color: bg,
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (mode == 'swap' || mode == 'free')
-          art(
-            mode == 'swap' ? '1_161_SwapIcon.svg' : '1_161_HeartIcon.svg',
-            h: 13,
-            w: 14,
-          )
-        else
-          Icon(
-            mode == 'hours' ? Icons.schedule : Icons.currency_lira,
-            size: 13,
-            color: fg,
+Widget badge(String mode, [int price = 0]) => Builder(
+  builder: (c) {
+    final (bg, fg) = switch (mode) {
+      'swap' => (c.success, c.colors.onTertiaryContainer),
+      'paid' => (c.warm, c.warningText),
+      'hours' =>
+        c.dark
+            ? (const Color(0xff3e3059), const Color(0xffdbc1ff))
+            : (const Color(0xffeee5ff), const Color(0xff614499)),
+      _ => (c.cool, c.colors.onSecondaryContainer),
+    };
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: bg,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (mode == 'swap' || mode == 'free')
+            art(
+              mode == 'swap' ? '1_161_SwapIcon.svg' : '1_161_HeartIcon.svg',
+              color: fg,
+              h: 13,
+              w: 14,
+            )
+          else
+            Icon(
+              mode == 'hours' ? Icons.schedule : Icons.currency_lira,
+              size: 13,
+              color: fg,
+            ),
+          const SizedBox(width: 4),
+          txt(
+            '${labels[mode]}${mode == 'paid' && price > 0 ? ' · ${money(price)}' : ''}',
+            11,
+            FontWeight.w600,
+            fg,
           ),
-        const SizedBox(width: 4),
-        txt(
-          '${labels[mode]}${mode == 'paid' && price > 0 ? ' · ${money(price)}' : ''}',
-          11,
-          FontWeight.w600,
-          fg,
-        ),
-      ],
-    ),
-  );
-}
+        ],
+      ),
+    );
+  },
+);
 
 Widget methods(RowData o) => Wrap(
   spacing: 4,

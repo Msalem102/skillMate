@@ -26,7 +26,7 @@ class _HomeState extends State<Home> {
             if (store.busy) const LinearProgressIndicator(minHeight: 2),
             if (store.offline)
               Material(
-                color: peach,
+                color: c.warm,
                 child: ListTile(
                   title: sub('Offline • showing the last update'),
                   trailing: TextButton(
@@ -39,7 +39,7 @@ class _HomeState extends State<Home> {
               child: IndexedStack(
                 index: index,
                 children: [
-                  Explore(tab),
+                  Explore(actionCount: store.pendingActions.length),
                   Requests(key: const ValueKey("requests")),
                   const SizedBox(),
                   Messages(key: const ValueKey("messages")),
@@ -51,7 +51,7 @@ class _HomeState extends State<Home> {
         ),
       ),
       bottomNavigationBar: Material(
-        color: Colors.white,
+        color: c.card,
         child: SafeArea(
           top: false,
           child: SizedBox(
@@ -62,7 +62,7 @@ class _HomeState extends State<Home> {
                   left: 0,
                   right: 0,
                   top: 0,
-                  child: art('1_161_Divider.svg', w: 390, h: 1),
+                  child: Divider(height: 1, thickness: 1, color: c.line),
                 ),
                 Row(
                   children: [
@@ -85,7 +85,7 @@ class _HomeState extends State<Home> {
                                 child: Center(
                                   child: Badge(
                                     isLabelVisible:
-                                        (i == 1 && store.hasOfferNotices) ||
+                                        (i == 1 && store.hasInboxUpdates) ||
                                         (i == 3 && store.hasUnread),
                                     backgroundColor: orange,
                                     child: art(
@@ -93,7 +93,7 @@ class _HomeState extends State<Home> {
                                       w: 21,
                                       h: 21,
                                       color: index == i
-                                          ? navy
+                                          ? c.colors.onSurface
                                           : const Color(0xff9aa0ae),
                                     ),
                                   ),
@@ -112,7 +112,9 @@ class _HomeState extends State<Home> {
                                 ][i],
                                 11,
                                 index == i ? FontWeight.w600 : FontWeight.w500,
-                                index == i || i == 2 ? navy : muted,
+                                index == i || i == 2
+                                    ? c.colors.onSurface
+                                    : c.muted,
                               ),
                             ),
                           ], center: true),
@@ -130,8 +132,8 @@ class _HomeState extends State<Home> {
 }
 
 class Explore extends StatefulWidget {
-  const Explore(this.tab, {super.key});
-  final ValueChanged<int> tab;
+  const Explore({required this.actionCount, super.key});
+  final int actionCount;
   @override
   State<Explore> createState() => _ExploreState();
 }
@@ -139,6 +141,19 @@ class Explore extends StatefulWidget {
 class _ExploreState extends State<Explore> {
   String query = '', filter = 'all', cat = '', department = '';
   int stars = 0;
+  OfferSort order = OfferSort.newest;
+
+  Future<void> chooseOrder() async {
+    final selected = await showModalBottomSheet<OfferSort>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => _SortSheet(order),
+    );
+    if (mounted && selected != null) setState(() => order = selected);
+  }
+
   Future<void> filters() async {
     String dept = department;
     int rating = stars;
@@ -214,7 +229,7 @@ class _ExploreState extends State<Explore> {
   @override
   Widget build(BuildContext c) {
     final p = store.profile(store.me);
-    final offers = store.rows('offers').where((o) {
+    final matches = store.rows('offers').where((o) {
       final owner = store.profile(o['owner']);
       final match = [
         o['title'],
@@ -233,7 +248,9 @@ class _ExploreState extends State<Explore> {
           (filter == 'all' || o['modes'].contains(filter)) &&
           (cat.isEmpty || o['category'] == cat) &&
           (!onlySaved || store.saved(o['id']));
-    }).toList();
+    });
+    final offers = order.sorted(matches, store);
+    final actionCount = widget.actionCount;
     return RefreshIndicator(
       onRefresh: () => store.refresh(silent: true),
       child: scroll([
@@ -248,23 +265,31 @@ class _ExploreState extends State<Explore> {
               onPressed: () => setState(() => onlySaved = !onlySaved),
               icon: Icon(
                 onlySaved ? Icons.favorite : Icons.favorite_outline,
-                color: onlySaved ? orange : navy,
+                color: onlySaved ? orange : c.colors.onSurface,
                 size: 21,
               ),
             ),
             IconButton.filled(
               style: IconButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: c.card,
                 minimumSize: const Size(36, 36),
               ),
               tooltip: store.hasOfferNotices
                   ? 'Unread offer updates'
-                  : 'My requests',
-              onPressed: () => widget.tab(1),
+                  : 'Action inbox',
+              onPressed: () => go(c, const ActionInbox()),
               icon: Badge(
-                isLabelVisible: store.hasOfferNotices,
+                isLabelVisible: actionCount > 0 || store.hasOfferNotices,
+                label: actionCount == 0
+                    ? null
+                    : Text(actionCount > 99 ? '99+' : '$actionCount'),
+                textColor: Colors.black,
                 backgroundColor: orange,
-                child: art('1_161_Notifications.svg', w: 20, h: 22),
+                child: Icon(
+                  Icons.notifications_none_rounded,
+                  size: 22,
+                  color: c.colors.onSurface,
+                ),
               ),
             ),
           ],
@@ -278,10 +303,10 @@ class _ExploreState extends State<Explore> {
           style: style(14),
           decoration: InputDecoration(
             hintText: 'Search skills, e.g. “poster design”',
-            hintStyle: style(13, c: muted),
+            hintStyle: style(13, c: c.muted),
             prefixIcon: Padding(
               padding: const EdgeInsets.all(14),
-              child: art('1_161_SearchIcon.svg', w: 19, h: 19),
+              child: art('1_161_SearchIcon.svg', w: 19, h: 19, color: c.muted),
             ),
             suffixIcon: query.isEmpty
                 ? IconButton(
@@ -290,7 +315,9 @@ class _ExploreState extends State<Explore> {
                     icon: Icon(
                       Icons.tune,
                       size: 19,
-                      color: stars == 0 && department.isEmpty ? muted : orange,
+                      color: stars == 0 && department.isEmpty
+                          ? c.muted
+                          : orange,
                     ),
                   )
                 : IconButton(
@@ -301,7 +328,7 @@ class _ExploreState extends State<Explore> {
                     icon: const Icon(Icons.close),
                   ),
             enabledBorder: border(
-              Colors.white,
+              c.card,
             ).copyWith(borderRadius: BorderRadius.circular(28)),
             focusedBorder: border(
               blue,
@@ -350,15 +377,15 @@ class _ExploreState extends State<Explore> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: [
-                            const Color(0xffcfe5ff),
-                            peach,
-                            mint,
-                            ice,
-                            mint,
+                            c.dark ? c.cool : const Color(0xffcfe5ff),
+                            c.warm,
+                            c.success,
+                            c.cool,
+                            c.success,
                           ][i % 5],
                           borderRadius: BorderRadius.circular(16),
                           border: cat == categories[i]
-                              ? Border.all(color: navy, width: 2)
+                              ? Border.all(color: c.colors.onSurface, width: 2)
                               : null,
                         ),
                         child: i < 5
@@ -377,7 +404,7 @@ class _ExploreState extends State<Explore> {
                                   Icons.palette_outlined,
                                   Icons.apps,
                                 ][i - 5],
-                                color: navy,
+                                color: c.colors.onSurface,
                               ),
                       ),
                       const SizedBox(height: 5),
@@ -391,44 +418,59 @@ class _ExploreState extends State<Explore> {
             },
           ),
         ),
-        gap,
-        Row(
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.start,
           children: [
-            Expanded(
-              child: title(
-                onlySaved
-                    ? 'Saved offers'
-                    : cat.isNotEmpty
-                    ? cat
-                    : query.isEmpty && filter == 'all'
-                    ? 'Skills on campus'
-                    : 'Matching skills',
-                16,
-              ),
+            title(
+              onlySaved
+                  ? 'Saved offers'
+                  : cat.isNotEmpty
+                  ? cat
+                  : query.isEmpty && filter == 'all'
+                  ? 'Skills on campus'
+                  : 'Matching skills',
+              16,
             ),
-            if (department.isNotEmpty ||
-                stars > 0 ||
-                cat.isNotEmpty ||
-                query.isNotEmpty ||
-                filter != 'all' ||
-                onlySaved)
-              TextButton(
-                onPressed: () {
-                  search.clear();
-                  setState(() {
-                    query = '';
-                    cat = '';
-                    onlySaved = false;
-                    department = '';
-                    stars = 0;
-                    filter = 'all';
-                  });
-                },
-                child: const Text('Reset'),
-              ),
+            Wrap(
+              children: [
+                Tooltip(
+                  message: 'Sort offers',
+                  child: TextButton.icon(
+                    onPressed: chooseOrder,
+                    icon: const Icon(Icons.sort_rounded, size: 19),
+                    label: txt(order.label, 12, FontWeight.w600),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                  ),
+                ),
+                if (order != OfferSort.newest ||
+                    department.isNotEmpty ||
+                    stars > 0 ||
+                    cat.isNotEmpty ||
+                    query.isNotEmpty ||
+                    filter != 'all' ||
+                    onlySaved)
+                  TextButton(
+                    onPressed: () {
+                      search.clear();
+                      setState(() {
+                        query = '';
+                        cat = '';
+                        onlySaved = false;
+                        department = '';
+                        stars = 0;
+                        filter = 'all';
+                        order = OfferSort.newest;
+                      });
+                    },
+                    child: const Text('Reset'),
+                  ),
+              ],
+            ),
           ],
         ),
-        gap,
         if (offers.isEmpty)
           empty(
             'No offers here yet',
@@ -436,14 +478,18 @@ class _ExploreState extends State<Explore> {
                 ? 'Tap a heart to save an offer.'
                 : 'Try another category or clear your filters.',
           ),
-        for (final o in offers) ...[OfferCard(o), const SizedBox(height: 8)],
+        for (final o in offers) ...[
+          OfferCard(o, showTime: order == OfferSort.shortest),
+          const SizedBox(height: 8),
+        ],
       ], top: 8),
     );
   }
 }
 
 class OfferCard extends StatelessWidget {
-  const OfferCard(this.o, {super.key});
+  const OfferCard(this.o, {super.key, this.showTime = false});
+  final bool showTime;
   final RowData o;
   @override
   Widget build(BuildContext c) {
@@ -491,13 +537,17 @@ class OfferCard extends StatelessWidget {
                   txt(
                     count == 0
                         ? 'New on campus'
-                        : '${store.rating(p['id'])}  ($count reviews)',
+                        : '${store.rating(p['id'])}  ($count ${count == 1 ? 'review' : 'reviews'})',
                     11.5,
                     FontWeight.w500,
                   ),
                 ],
               ),
               const SizedBox(height: 5),
+              if (showTime && o['minutes'] != null) ...[
+                sub('Estimated time · ${duration(o['minutes'])}'),
+                const SizedBox(height: 5),
+              ],
               methods(o),
             ]),
           ),
@@ -519,31 +569,33 @@ Widget thumb(RowData o, {double width = 72, double height = 88}) {
   if (file != '') {
     return art('1_161_Thumb${file}72X881.png', w: width, h: height);
   }
-  return Container(
-    width: width,
-    height: height,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: ice,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Icon(
-      [
-        Icons.brush_outlined,
-        Icons.code,
-        Icons.photo_camera_outlined,
-        Icons.chat_outlined,
-        Icons.school_outlined,
-        Icons.movie_outlined,
-        Icons.music_note,
-        Icons.edit_note,
-        Icons.work_outline,
-        Icons.sports,
-        Icons.palette_outlined,
-        Icons.apps,
-      ][categories.indexOf(o['category'])],
-      size: 30,
-      color: blue,
+  return Builder(
+    builder: (c) => Container(
+      width: width,
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: c.cool,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Icon(
+        [
+          Icons.brush_outlined,
+          Icons.code,
+          Icons.photo_camera_outlined,
+          Icons.chat_outlined,
+          Icons.school_outlined,
+          Icons.movie_outlined,
+          Icons.music_note,
+          Icons.edit_note,
+          Icons.work_outline,
+          Icons.sports,
+          Icons.palette_outlined,
+          Icons.apps,
+        ][categories.indexOf(o['category'])],
+        size: 30,
+        color: blue,
+      ),
     ),
   );
 }

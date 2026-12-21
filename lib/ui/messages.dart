@@ -53,7 +53,7 @@ class _MessagesState extends State<Messages> {
                       if (ms.isNotEmpty)
                         Text(
                           ms.last['body'],
-                          style: style(12, c: muted),
+                          style: style(12, c: c.muted),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -75,7 +75,7 @@ class _MessagesState extends State<Messages> {
           'Tip: agree on the deal inside the chat so you can both see what was promised.',
           13,
         ),
-        color: ice,
+        color: c.cool,
       ),
     ]);
   }
@@ -241,7 +241,7 @@ class _ChatState extends State<Chat> with Inputs {
                                   m['body'],
                                   style: style(
                                     13,
-                                    c: own ? Colors.white : navy,
+                                    c: own ? Colors.white : c.colors.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -249,10 +249,10 @@ class _ChatState extends State<Chat> with Inputs {
                                   dateLabel(m['created']),
                                   10,
                                   FontWeight.w400,
-                                  own ? ice : muted,
+                                  own ? ice : c.muted,
                                 ),
                               ]),
-                              color: own ? navy : Colors.white,
+                              color: own ? navy : c.card,
                               pad: 13,
                             ),
                           ),
@@ -269,7 +269,7 @@ class _ChatState extends State<Chat> with Inputs {
               )
             else if (d['status'] != 'cancelled')
               Container(
-                color: Colors.white,
+                color: c.card,
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
@@ -279,11 +279,11 @@ class _ChatState extends State<Chat> with Inputs {
                         maxLength: 1200,
                         maxLines: 3,
                         minLines: 1,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           counterText: '',
                           hintText: 'Write a message…',
                           filled: true,
-                          fillColor: paper,
+                          fillColor: c.colors.surface,
                         ),
                       ),
                     ),
@@ -294,8 +294,18 @@ class _ChatState extends State<Chat> with Inputs {
                       icon: Stack(
                         alignment: Alignment.center,
                         children: [
-                          art('1_1964_SendButton.svg', w: 44, h: 44),
-                          art('1_1964_SendIcon.svg', w: 19, h: 19),
+                          art(
+                            '1_1964_SendButton.svg',
+                            w: 44,
+                            h: 44,
+                            color: c.colors.primary,
+                          ),
+                          art(
+                            '1_1964_SendIcon.svg',
+                            w: 19,
+                            h: 19,
+                            color: c.colors.onPrimary,
+                          ),
                         ],
                       ),
                     ),

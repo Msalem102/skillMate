@@ -1,5 +1,21 @@
 part of '../main.dart';
 
+// Lighten only the navy strokes of the logo on dark backgrounds.
+class _DarkLogo extends ColorMapper {
+  const _DarkLogo();
+  @override
+  Color substitute(String? id, String element, String attribute, Color color) =>
+      color == const Color(0xff2f3a64) ? const Color(0xffeff3ff) : color;
+}
+
+Widget _mark(BuildContext c, String file, double width, [double? height]) =>
+    SvgPicture.asset(
+      'assets/figma/$file',
+      width: width,
+      height: height,
+      colorMapper: c.dark ? const _DarkLogo() : null,
+    );
+
 class Welcome extends StatefulWidget {
   const Welcome(this.done, {super.key});
   final VoidCallback done;
@@ -82,7 +98,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
                     ),
                   ),
                 ),
-              art('20_771_Mark.svg', w: 112, h: 74),
+              _mark(context, '20_771_Mark.svg', 112, 74),
             ],
           );
         },
@@ -95,7 +111,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
       child: SizedBox(
         width: 342,
         child: col([
-          Center(child: art('20_1280_Mark.svg', w: 48)),
+          Center(child: _mark(context, '20_1280_Mark.svg', 48)),
           space,
           for (final (icon, s, color, right) in [
             ('👩🏽', 'I can teach guitar 🎸', orange, false),
@@ -145,17 +161,24 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext c) => Scaffold(
     body: Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xffb9d4f4),
-            Color(0xfffae0d2),
-            Color(0xfff9f6f4),
-            Color(0xfff9f6f4),
-          ],
-          stops: [0, .35, .61, 1],
+          colors: c.dark
+              ? const [
+                  Color(0xff233b5b),
+                  Color(0xff382937),
+                  Color(0xff111724),
+                  Color(0xff111724),
+                ]
+              : const [
+                  Color(0xffb9d4f4),
+                  Color(0xfffae0d2),
+                  Color(0xfff9f6f4),
+                  Color(0xfff9f6f4),
+                ],
+          stops: const [0, .35, .61, 1],
         ),
       ),
       child: SafeArea(
@@ -172,7 +195,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
                       child: Opacity(opacity: v, child: w),
                     ),
                     child: col([
-                      art('20_763_Mark.svg', w: 100, h: 80),
+                      _mark(c, '20_763_Mark.svg', 100, 80),
                       gap,
                       title('SkillMate', 28),
                     ], center: true),
@@ -199,7 +222,8 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
                         ],
                       ),
                     ),
-                    if (page == 0) txt('Skillmate', 20, FontWeight.w600, muted),
+                    if (page == 0)
+                      txt('Skillmate', 20, FontWeight.w600, c.muted),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
                       child: FittedBox(
@@ -247,7 +271,7 @@ class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
                             height: 6,
                             margin: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: page == i ? navy : line,
+                              color: page == i ? c.colors.primary : c.line,
                               borderRadius: BorderRadius.circular(5),
                             ),
                           ),
@@ -395,14 +419,14 @@ class _LoginState extends State<Login> {
       body: SafeArea(
         child: scroll([
           space,
-          Center(child: art('20_1280_Mark.svg', w: 60, h: 44)),
+          Center(child: _mark(c, '20_1280_Mark.svg', 60, 44)),
           space,
           Center(child: title(heading, 25)),
           gap,
           if (local) ...[
             Text(
               'Local demo • Fictional student accounts\nSwitch students in Profile to try both sides.',
-              style: style(14, c: muted),
+              style: style(14, c: c.muted),
               textAlign: TextAlign.center,
             ),
             space,
@@ -423,7 +447,7 @@ class _LoginState extends State<Login> {
           ] else if (confirm) ...[
             Text(
               'Enter the confirmation code sent to $address.',
-              style: style(14, c: muted),
+              style: style(14, c: c.muted),
               textAlign: TextAlign.center,
             ),
             space,
@@ -521,7 +545,7 @@ class _LoginState extends State<Login> {
                 error ?? notice!,
                 14,
                 FontWeight.w500,
-                error == null ? navy : Colors.red.shade800,
+                error == null ? c.colors.onSurface : c.colors.error,
               ),
             ),
           if (!local) ...[

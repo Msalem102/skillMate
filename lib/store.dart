@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 part 'sync.dart';
+part 'inbox.dart';
 
 typedef RowData = Map<String, dynamic>;
 const url = String.fromEnvironment('SUPABASE_URL');
@@ -74,6 +75,16 @@ class Campus extends ChangeNotifier {
   Timer? polling;
   dynamic get me => state['me'];
   bool get ready => state['wallet'] != null;
+  Iterable<InboxItem> get pendingActions sync* {
+    final String? student = me;
+    if (student == null) return;
+    for (final deal in rows('deals')) {
+      final action = actionFor(deal, student);
+      if (action != null) yield (deal: deal, action: action);
+    }
+  }
+
+  bool get hasInboxUpdates => hasOfferNotices || pendingActions.isNotEmpty;
   bool get hasOfferNotices =>
       rows('deals').any((d) => d['offer_notice'] != null);
   List<RowData> rows(String k) => ((state[k] ?? []) as List).cast<RowData>();
@@ -97,13 +108,13 @@ class Campus extends ChangeNotifier {
   bool saved(String id) => (state['saved'] ?? []).contains(id);
   List<RowData> reviews(String id) =>
       rows('reviews').where((r) => r['target'] == id).toList();
-  String rating(String id) {
+  double? averageRating(String id) {
     final r = reviews(id);
-    return r.isEmpty
-        ? 'New'
-        : (r.fold<int>(0, (s, x) => s + (x['score'] as int)) / r.length)
-              .toStringAsFixed(1);
+    if (r.isEmpty) return null;
+    return r.fold<int>(0, (s, x) => s + (x['score'] as int)) / r.length;
   }
+
+  String rating(String id) => averageRating(id)?.toStringAsFixed(1) ?? 'New';
 
   Future<dynamic> call(String action, RowData payload) async {
     if (!local) {

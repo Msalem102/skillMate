@@ -210,13 +210,13 @@ class _OfferFormState extends State<OfferForm> with Inputs {
             children: [
               Icon(
                 modes.contains(m) ? Icons.check_circle : Icons.circle_outlined,
-                color: modes.contains(m) ? green : muted,
+                color: modes.contains(m) ? green : c.muted,
               ),
               hgap,
               badge(m),
             ],
           ),
-          outline: modes.contains(m) ? green : line,
+          outline: modes.contains(m) ? green : c.line,
           pad: 13,
           radius: 15,
           tap: () => setState(() {
@@ -412,7 +412,7 @@ class _ProposalState extends State<Proposal> with Inputs {
         gap,
         LinearProgressIndicator(
           value: preview ? 1 : .5,
-          backgroundColor: line,
+          backgroundColor: c.line,
           borderRadius: BorderRadius.circular(6),
         ),
         space,
@@ -459,10 +459,12 @@ class _ProposalState extends State<Proposal> with Inputs {
             panel(
               Row(
                 children: [
-                  art(
-                    mode == m ? '1_367_RadioOn.svg' : '1_367_RadioOff.svg',
-                    w: 22,
-                    h: 22,
+                  Icon(
+                    mode == m
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 22,
+                    color: mode == m ? c.colors.primary : c.muted,
                   ),
                   hgap,
                   Expanded(
@@ -483,7 +485,7 @@ class _ProposalState extends State<Proposal> with Inputs {
               ),
               pad: 13,
               radius: 16,
-              outline: mode == m ? green : line,
+              outline: mode == m ? green : c.line,
               tap: () => setState(() => mode = m),
             ),
             const SizedBox(height: 8),

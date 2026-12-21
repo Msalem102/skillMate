@@ -10,8 +10,11 @@ String status(RowData d) {
   if (d['hold_review'] == 'pending') return 'Review requested';
   if (d['cancelling'] != null) return 'Cancellation requested';
   return switch (d['status']) {
+    'pending' when d['agreed'].isEmpty => 'In discussion',
     'pending' =>
       d['agreed'].contains(store.me) ? 'Waiting for reply' : 'Waiting for you',
+    'active' when actionFor(d, store.me) == DealAction.completion =>
+      'Waiting for you',
     'active' =>
       d['finished'].contains(store.me)
           ? 'Waiting for completion'
@@ -38,7 +41,11 @@ class OfferNotice extends StatelessWidget {
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.notifications_outlined, color: navy, size: 19),
+          Icon(
+            Icons.notifications_outlined,
+            color: context.colors.onSurface,
+            size: 19,
+          ),
           hgap,
           Expanded(
             child: col([
@@ -66,7 +73,7 @@ class OfferNotice extends StatelessWidget {
           ),
         ],
       ),
-      color: ice,
+      color: context.cool,
       radius: 14,
       pad: 12,
     );
@@ -124,8 +131,8 @@ class _RequestsState extends State<Requests> {
                       d['status'] == 'completed'
                           ? blue
                           : d['status'] == 'active'
-                          ? const Color(0xff0f6b4a)
-                          : const Color(0xffa43712),
+                          ? c.colors.onTertiaryContainer
+                          : c.warningText,
                     ),
                   ),
                 ),
@@ -140,7 +147,18 @@ class _RequestsState extends State<Requests> {
     return RefreshIndicator(
       onRefresh: () => store.refresh(silent: true),
       child: scroll([
-        title('My requests', 23),
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.start,
+          children: [
+            title('My requests', 23),
+            TextButton.icon(
+              onPressed: () => go(c, const ActionInbox()),
+              icon: const Icon(Icons.inbox_outlined, size: 19),
+              label: Text('Inbox (${store.pendingActions.length})'),
+            ),
+          ],
+        ),
         sub('Everything you asked for or offered', 13),
         space,
         panel(
@@ -163,13 +181,15 @@ class _RequestsState extends State<Requests> {
                                 : 'Active (${active.length})',
                             13,
                             FontWeight.w600,
-                            b == closed ? Colors.white : navy,
+                            b == closed
+                                ? c.colors.onPrimary
+                                : c.colors.onSurface,
                           ),
                         ),
                       ),
                     ),
                     tap: () => setState(() => closed = b),
-                    color: b == closed ? navy : Colors.white,
+                    color: b == closed ? c.colors.primary : c.card,
                     pad: 9,
                   ),
                 ),
@@ -227,7 +247,7 @@ class Summary extends StatelessWidget {
           if (work || swap) sub(duration(work ? t['minutes'] : t['effort'])),
         ]),
         pad: 12,
-        color: work ? peach : mint,
+        color: work ? c.warm : c.success,
         radius: 14,
       ),
     );
@@ -265,7 +285,7 @@ class Summary extends StatelessWidget {
                   math.min(t['effort'], t['minutes']) /
                   math.max(t['effort'], t['minutes']),
               color: green,
-              backgroundColor: mint,
+              backgroundColor: c.success,
             ),
           ],
           if (t['mode'] == 'paid') ...[
@@ -407,7 +427,7 @@ class DealPage extends StatelessWidget {
       body: scroll([
         Center(child: sub('Version ${d['revision']} · ${status(d)}')),
         gap,
-        if (review != null) ...[panel(txt(review, 13), color: ice), gap],
+        if (review != null) ...[panel(txt(review, 13), color: c.cool), gap],
         if (d['offer_notice'] != null) ...[
           OfferNotice(d, canDismiss: true),
           gap,
@@ -426,7 +446,7 @@ class DealPage extends StatelessWidget {
                         votes.contains(person)
                             ? Icons.check_circle
                             : Icons.circle_outlined,
-                        color: votes.contains(person) ? green : muted,
+                        color: votes.contains(person) ? green : c.muted,
                         size: 20,
                       ),
                       hgap,
@@ -446,7 +466,7 @@ class DealPage extends StatelessWidget {
                   ),
                 ),
             ]),
-            color: ice,
+            color: c.cool,
           ),
           gap,
           if (cancel != null) ...[
