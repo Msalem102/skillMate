@@ -21,9 +21,12 @@ Local data survives restarts under `server/.local/`. Do not share or commit this
 1. Pick **Mohamed** in the first tab and **Elif** in the second. Each tab has an independent session. Updates arrive within about four seconds. On a single screen use **Profile → Switch student**.
 2. Open **Requests**. The initial poster-for-video proposal already has Elif's approval. Mohamed can agree, send a counterproposal or withdraw. Open the pinned conversation and send a message.
 3. Once both agree, confirm completion on both sides. Post one review per person. The other student's rating updates. A direct exchange does not use credits.
-4. As Mohamed, find Elif's poster offer in **Explore**, select **Skill Hours**, describe the task and deadline, and keep the estimate at 60 minutes. Review and send. Elif opens Requests and approves.
+4. As Mohamed, find Elif's poster offer in **Explore**, select **Skill Hours**, describe the task, use **Pick date** and **Pick time** to set a future deadline, and keep the estimate at 60 minutes. Review and send. Elif opens Requests and approves.
 5. **Profile → Skill Hours** now shows Mohamed's initial 90 minutes split between 30 available and 60 reserved. Finish on both sides. Elif now has 60 to spend with Zeynep. Alternatively, request cancellation and have the other side consent to return the reservation.
 6. Use **Offer** to publish a skill, choose one or more methods, add work samples, then edit or archive it from Profile. Hearts save offers. Archiving hides the offer from saved lists. Restoring it brings back existing bookmarks. Search also matches departments and names. The sliders filter by department and minimum rating.
+7. As Mohamed, open **Explore → Matches**. Elif offers poster design and wants video editing. Mohamed offers video editing and wants poster design. Compare the two time estimates, then tap **Propose swap** to open an editable request. Nothing is sent until you confirm on the review screen.
+
+Matches use active Swap offers. Separate wanted skills with commas. Each request is checked against the other offer’s title keywords or a broad category such as Coding. Different wording can miss a match. The count shows matching offers before search and filters. If more than one of your skills fits the same offer, choose the one you want to propose.
 
 If the initial request is already completed, make a new direct request. The test suite creates disposable databases, so running tests never resets your demo.
 

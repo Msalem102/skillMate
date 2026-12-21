@@ -8,9 +8,23 @@ language plpgsql set search_path=sm,pg_catalog as $$
 declare target uuid; samples_in jsonb; i int:=0; photo text; media_bytes bigint:=0; methods text[];
  previous_offer offers; saved_offer offers; samples_changed boolean:=false;
 begin
- if op='profile' then
+ if op in ('profile','profile_with_photo') then
+   -- The profile write stamps the change for other students' next refresh.
    insert into profiles(id,name,department,year,bio) values(me,p->>'name',p->>'department',p->>'year',coalesce(p->>'bio',''))
    on conflict(id) do update set name=excluded.name, department=excluded.department, year=excluded.year,bio=excluded.bio;
+   if op='profile_with_photo' then
+     if (select id::text from profile_photos where owner=me) is distinct from p->>'photo_id' then
+       raise exception 'Profile picture changed. Reopen your profile to try again.';
+     end if;
+     if p->'photo'='null'::jsonb then
+       delete from profile_photos where owner=me;
+     elsif jsonb_typeof(p->'photo')='string' then
+       perform sm.charge(me,'profile pictures',1,20,'1 day');
+       insert into profile_photos(owner,data) values(me,p->>'photo')
+         on conflict(owner) do update set data=excluded.data,id=excluded.id;
+     else raise exception 'Choose a profile picture or remove it.';
+     end if;
+   end if;
    insert into wallets(owner) values(me) on conflict do nothing;
    return to_jsonb(me);
  end if;
@@ -118,6 +132,9 @@ begin
  elsif action='thread' then
    if not exists(select from profiles where id=me) then raise exception 'Complete your profile first.'; end if;
    return sm.thread_page(me,(payload->>'id')::uuid,(payload->>'before')::bigint);
+ elsif action='profile_photo' then
+   if not exists(select from profiles where id=me) then raise exception 'Complete your profile first.'; end if;
+   return jsonb_build_object('data',(select data from profile_photos where id=(payload->>'id')::uuid));
  elsif action='samples' then
    if not exists(select from profiles where id=me) then raise exception 'Complete your profile first.'; end if;
    return coalesce((select jsonb_agg(s.data order by s.slot) from samples s join offers o on o.id=s.offer

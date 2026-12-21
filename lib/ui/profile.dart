@@ -170,7 +170,7 @@ class Profile extends StatelessWidget {
                   builder: (d) => AlertDialog(
                     title: title(s),
                     content: const Text(
-                      'Other members can see your name, department, offers, samples and reviews. Deals and messages are private to participants. Authorized reviewers may inspect them to resolve reports and disputes. Keep private details out of public posts. Meet on campus in public spaces. SkillMate does not process money or guarantee payment.',
+                      'Other members can see your name, profile picture, department, offers, samples and reviews. Deals and messages are private to participants. Authorized reviewers may inspect them to resolve reports and disputes. Keep private details out of public posts. Meet on campus in public spaces. SkillMate does not process money or guarantee payment.',
                     ),
                     actions: [
                       TextButton(

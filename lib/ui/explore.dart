@@ -142,6 +142,9 @@ class _ExploreState extends State<Explore> {
   String query = '', filter = 'all', cat = '', department = '';
   int stars = 0;
   OfferSort order = OfferSort.newest;
+  Object? _lastOffers;
+  String? _lastMember;
+  late SwapMatches _swaps;
 
   Future<void> chooseOrder() async {
     final selected = await showModalBottomSheet<OfferSort>(
@@ -229,6 +232,15 @@ class _ExploreState extends State<Explore> {
   @override
   Widget build(BuildContext c) {
     final p = store.profile(store.me);
+    // Sync replaces this list when an offer changes. Typing into search or
+    // receiving a chat message does not require matching all offers again.
+    if (_lastMember != store.me ||
+        !identical(_lastOffers, store.state['offers'])) {
+      _lastMember = store.me;
+      _lastOffers = store.state['offers'];
+      _swaps = SwapMatches(store.rows('offers'), store.me);
+    }
+    final mutual = filter == 'matches';
     final matches = store.rows('offers').where((o) {
       final owner = store.profile(o['owner']);
       final match = [
@@ -245,7 +257,9 @@ class _ExploreState extends State<Explore> {
           o['active'] &&
           o['owner'] != store.me &&
           match &&
-          (filter == 'all' || o['modes'].contains(filter)) &&
+          (mutual
+              ? _swaps.byOffer.containsKey(o['id'])
+              : filter == 'all' || o['modes'].contains(filter)) &&
           (cat.isEmpty || o['category'] == cat) &&
           (!onlySaved || store.saved(o['id']));
     });
@@ -258,8 +272,13 @@ class _ExploreState extends State<Explore> {
           children: [
             art('1_161_SkillmateSymbol1.png', w: 26, h: 20),
             const SizedBox(width: 7),
-            title('SkillMate', 20),
-            const Spacer(),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: title('SkillMate', 20),
+              ),
+            ),
             IconButton(
               tooltip: 'Saved offers',
               onPressed: () => setState(() => onlySaved = !onlySaved),
@@ -340,11 +359,25 @@ class _ExploreState extends State<Explore> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final m in ['all', 'swap', 'paid', 'free', 'hours'])
+              for (final m in [
+                'all',
+                'matches',
+                'swap',
+                'paid',
+                'free',
+                'hours',
+              ])
                 Padding(
                   padding: const EdgeInsets.only(right: 5),
                   child: pill(
-                    m == 'hours' ? 'Hours' : labels[m] ?? 'All',
+                    switch (m) {
+                      'matches' =>
+                        _swaps.byOffer.isEmpty
+                            ? 'Matches'
+                            : 'Matches (${_swaps.byOffer.length})',
+                      'hours' => 'Hours',
+                      _ => labels[m] ?? 'All',
+                    },
                     filter == m,
                     () => setState(() => filter = m),
                   ),
@@ -423,7 +456,11 @@ class _ExploreState extends State<Explore> {
           overflowAlignment: OverflowBarAlignment.start,
           children: [
             title(
-              onlySaved
+              mutual
+                  ? onlySaved
+                        ? 'Saved matches'
+                        : 'Mutual matches'
+                  : onlySaved
                   ? 'Saved offers'
                   : cat.isNotEmpty
                   ? cat
@@ -471,15 +508,26 @@ class _ExploreState extends State<Explore> {
             ),
           ],
         ),
-        if (offers.isEmpty)
+        if (mutual && offers.isEmpty)
+          _noSwapMatches(c, _swaps)
+        else if (offers.isEmpty)
           empty(
             'No offers here yet',
             onlySaved
                 ? 'Tap a heart to save an offer.'
                 : 'Try another category or clear your filters.',
           ),
+        if (mutual && offers.isNotEmpty) ...[
+          sub(
+            'You each offer a skill the other wants. Tap their skill to see the full offer.',
+          ),
+          gap,
+        ],
         for (final o in offers) ...[
-          OfferCard(o, showTime: order == OfferSort.shortest),
+          if (mutual)
+            _SwapMatchCard(o, _swaps.byOffer[o['id']]!)
+          else
+            OfferCard(o, showTime: order == OfferSort.shortest),
           const SizedBox(height: 8),
         ],
       ], top: 8),

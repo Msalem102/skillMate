@@ -42,7 +42,7 @@ Future<Map> proposal(int n, int offer, String mode) async {
     'effort': 45,
     'give': 'Poster design',
     'price': 30000,
-    'deadline': 'Friday',
+    'deadline_at': '2099-04-24T13:00:00.000Z',
     'place': 'Online',
     'approve': true,
   };
@@ -145,7 +145,12 @@ Future<void> checkRemovedMethod() async {
   });
 
   // The helper proposes Monday. The requester's Friday approval must expire.
-  await send(2, 'revise', {...hours, ...ref(id), 'deadline': 'Monday'});
+  const revisedDeadline = '2099-04-27T15:30:00.000Z';
+  await send(2, 'revise', {
+    ...hours,
+    ...ref(id),
+    'deadline_at': revisedDeadline,
+  });
   Future<Map> deal(String id) async {
     final state = await rpc(1, 'state', {});
     return (state['deals'] as List).singleWhere((d) => d['id'] == id);
@@ -156,7 +161,10 @@ Future<void> checkRemovedMethod() async {
     revised['revision'] == 2 &&
         revised['status'] == 'pending' &&
         revised['terms']['mode'] == 'hours' &&
-        revised['terms']['deadline'] == 'Monday' &&
+        DateTime.parse(
+              revised['terms']['deadline_at'],
+            ).toUtc().toIso8601String() ==
+            revisedDeadline &&
         revised['agreed'].single == student(2) &&
         await balance(1, 'held') == 0,
     'a deadline edit keeps removed Skill Hours and needs fresh approval',

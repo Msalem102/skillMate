@@ -1,34 +1,71 @@
 part of '../main.dart';
 
-// Check dimensions before decoding the first frame. A readable header alone
-// cannot tell us whether a phone can actually display the image.
+// Verify dimensions and decode a frame. A readable header alone cannot
+// tell us whether a device can actually display the image.
 Future<void> validatePhoto(Uint8List bytes) async {
+  (await _decodePhoto(bytes)).dispose();
+}
+
+Future<ui.Image> _decodePhoto(Uint8List bytes) async {
   if (bytes.length > 400000 ||
       bytes.length < 8 ||
       !(bytes[0] == 137 && bytes[1] == 80 ||
           bytes[0] == 255 && bytes[1] == 216)) {
     throw 'Choose a PNG or JPEG up to 400 KB.';
   }
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  try {
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    try {
-      if (descriptor.width > 950 || descriptor.height > 950) {
+  // Encoded ImageDescriptor.width and height are unavailable on Flutter web.
+  // The size callback works on both web and mobile and owns the buffer.
+  final codec = await ui.instantiateImageCodecWithSize(
+    await ui.ImmutableBuffer.fromUint8List(bytes),
+    getTargetSize: (width, height) {
+      if (width > 950 || height > 950) {
         throw 'Choose an image up to 950 × 950 pixels.';
       }
-      final codec = await descriptor.instantiateCodec();
+      return const ui.TargetImageSize();
+    },
+  );
+  try {
+    if (codec.frameCount != 1) throw 'Choose a still image.';
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
+}
+
+// Store only the centered square shown in the editor. Re-encoding the pixels
+// also discards the original file's metadata, including location information.
+Future<Uint8List> profileThumbnail(Uint8List bytes) async {
+  final image = await _decodePhoto(bytes);
+  const size = 192;
+  try {
+    final side = math.min(image.width, image.height).toDouble();
+    final source = Rect.fromCenter(
+      center: Offset(image.width / 2, image.height / 2),
+      width: side,
+      height: side,
+    );
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      image,
+      source,
+      const Rect.fromLTWH(0, 0, 192, 192),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final picture = recorder.endRecording();
+    try {
+      final thumbnail = await picture.toImage(size, size);
       try {
-        if (codec.frameCount != 1) throw 'Choose a still image.';
-        final frame = await codec.getNextFrame();
-        frame.image.dispose();
+        final data = await thumbnail.toByteData(format: ui.ImageByteFormat.png);
+        if (data == null) throw 'Could not prepare this picture.';
+        return Uint8List.sublistView(data);
       } finally {
-        codec.dispose();
+        thumbnail.dispose();
       }
     } finally {
-      descriptor.dispose();
+      picture.dispose();
     }
   } finally {
-    buffer.dispose();
+    image.dispose();
   }
 }
 

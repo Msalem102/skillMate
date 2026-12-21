@@ -10,8 +10,8 @@ declare
  result jsonb;
 begin
  if options is not null then
-   -- Refresh previously cached offers and deals once for the new public fields.
-   select md5('peer-closure-v1:'||me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
+   -- Refresh cached profiles once to include photo IDs.
+   select md5('profile-photos-v1:'||me::text||coalesce(string_agg(token::text,',' order by scope),'')) into generation
      from cache_resets where scope in ('all',me::text);
    if generation is distinct from options->>'generation' then
      since:=0;
@@ -21,7 +21,8 @@ begin
  select jsonb_build_object(
    'me',me,
    'wallet',(select to_jsonb(w) from wallets w where owner=me),
-   'profiles',(select jsonb_agg((to_jsonb(p)-'auth_id'-'sync_xid')||jsonb_build_object('completed',
+   'profiles',(select jsonb_agg((to_jsonb(p)-'auth_id'-'sync_xid')||jsonb_build_object(
+     'photo_id',(select id from profile_photos where owner=p.id),'completed',
      (select count(*) from deals where status='completed' and p.id in (helper,requester))) order by p.id desc)
      from (select * from profiles where sync_xid>=since and
        (cursor_keys is null or id<(cursor_keys->>'profiles')::uuid) order by id desc limit page_size) p),

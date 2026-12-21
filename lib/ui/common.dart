@@ -177,9 +177,34 @@ AppBar bar(String s, {List<Widget>? actions}) => AppBar(
   ),
 );
 Widget avatar(RowData p, [double size = 42]) {
-  final letters = (p['name'] as String)
+  final fallback = _initials(p, size);
+  final id = p['photo_id'] as String?;
+  if (id == null) return fallback;
+  return FutureBuilder<Uint8List?>(
+    key: ValueKey(id),
+    future: store.profilePhoto(id),
+    builder: (_, snapshot) => snapshot.hasData
+        ? _photoCircle(snapshot.data!, size, fallback)
+        : fallback,
+  );
+}
+
+Widget _photoCircle(Uint8List bytes, double size, Widget fallback) => ClipOval(
+  child: Image.memory(
+    bytes,
+    width: size,
+    height: size,
+    fit: BoxFit.cover,
+    semanticLabel: 'Profile picture',
+    errorBuilder: (_, _, _) => fallback,
+  ),
+);
+
+Widget _initials(RowData p, double size) {
+  final letters = (p['name'] as String? ?? '')
       .trim()
       .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
       .take(2)
       .map((e) => e.characters.first)
       .join()
@@ -193,8 +218,10 @@ Widget avatar(RowData p, [double size = 42]) {
       green,
       Color(0xff7866c6),
       Color(0xffcf5575),
-    ][p['color'] as int],
-    child: txt(letters, size * .38, FontWeight.w600, Colors.white),
+    ][p['color'] as int? ?? 0],
+    child: letters.isEmpty
+        ? Icon(Icons.person_outline, size: size * .55, color: Colors.white)
+        : txt(letters, size * .38, FontWeight.w600, Colors.white),
   );
 }
 

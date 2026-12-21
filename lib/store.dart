@@ -75,6 +75,28 @@ class Campus extends ChangeNotifier {
   Timer? polling;
   dynamic get me => state['me'];
   bool get ready => state['wallet'] != null;
+  // Share in-flight requests and recently displayed photos across screens.
+  final _photos = <String, Future<Uint8List?>>{};
+  Future<Uint8List?> profilePhoto(String id) {
+    final cached = _photos.remove(id);
+    if (cached != null) return _photos[id] = cached;
+    if (_photos.length >= 48) _photos.remove(_photos.keys.first);
+    return _photos[id] = _loadPhoto(id);
+  }
+
+  Future<Uint8List?> _loadPhoto(String id) async {
+    final started = session.value;
+    try {
+      final result = await call('profile_photo', {'id': id});
+      if (session.value != started) return null;
+      if (result['data'] is String) return base64Decode(result['data']);
+    } catch (_) {
+      // A missing or temporarily unavailable picture should show initials.
+    }
+    if (session.value == started) _photos.remove(id);
+    return null;
+  }
+
   Iterable<InboxItem> get pendingActions sync* {
     final String? student = me;
     if (student == null) return;
@@ -148,6 +170,10 @@ class Campus extends ChangeNotifier {
 
   void replaceSnapshot(RowData next) {
     state = next;
+    if (_photos.isNotEmpty) {
+      final current = rows('profiles').map((p) => p['photo_id']).toSet();
+      _photos.removeWhere((id, _) => !current.contains(id));
+    }
     offline = false;
     notifyListeners();
   }
@@ -232,6 +258,7 @@ class Campus extends ChangeNotifier {
     polling?.cancel();
     tick++;
     _oldest.clear();
+    _photos.clear();
     refreshing = false;
     state = {};
     student = null;

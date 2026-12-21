@@ -48,10 +48,17 @@ void main() {
     expect(find.text('Skill Minutes to transfer'), findsOneWidget);
     expect(find.text('Logo design'), findsOneWidget);
     expect(find.text('Renamed listing'), findsNothing);
-    await tester.enterText(find.widgetWithText(TextField, 'Friday'), 'Monday');
+    expect(find.text('Previous deadline: Friday'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Friday'), findsNothing);
+    for (final label in ['Pick date', 'Pick time']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Next: review the deal'));
     await tester.pumpAndSettle();
-    expect(find.text('Monday'), findsOneWidget);
+    expect(find.textContaining('17:00 (UTC'), findsOneWidget);
     expect(find.text('Logo design'), findsOneWidget);
     expect(find.text('Skill Hours'), findsOneWidget);
     expect(find.text('Send revised terms'), findsOneWidget);

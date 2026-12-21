@@ -1,6 +1,6 @@
 create or replace function sm.deal_action(me uuid, op text, p jsonb) returns uuid
 language plpgsql set search_path=sm,pg_catalog as $$
-declare d deals; o offers; prev terms; title_snapshot text; other uuid;
+declare d deals; o offers; prev terms; title_snapshot text; other uuid; due timestamptz;
 begin
  if op='request' then
    select * into o from offers where id=(p->>'offer')::uuid and active for share;
@@ -80,10 +80,23 @@ begin
       and not (p->>'mode')=any(o.modes) then
      raise exception 'This method is unavailable.';
    end if;
-   insert into terms values(d.id,d.revision,title_snapshot,p->>'mode',p->>'description',
+   -- Accept only an explicit UTC minute. Never infer a zone from the server.
+   if coalesce(p->>'deadline_at','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:00([.]000)?Z$' then
+     raise exception 'Choose a deadline date and time in the updated app.';
+   end if;
+   begin
+     due:=(p->>'deadline_at')::timestamptz;
+   exception when datetime_field_overflow or invalid_datetime_format then
+     raise exception 'Choose a valid deadline date and time.';
+   end;
+   if due<=clock_timestamp() then raise exception 'Choose a future deadline.'; end if;
+   -- Older readers and the operator queue still display the text column.
+   insert into terms(deal,revision,title,mode,description,give,minutes,effort,price,deadline,place,deadline_at)
+   values(d.id,d.revision,title_snapshot,p->>'mode',p->>'description',
      case when p->>'mode'='swap' then p->>'give' else '' end,
      (p->>'minutes')::int,coalesce((p->>'effort')::int,60),
-     case when p->>'mode'='paid' then (p->>'price')::int else 0 end,p->>'deadline',p->>'place');
+     case when p->>'mode'='paid' then (p->>'price')::int else 0 end,
+     to_char(due at time zone 'UTC','DD Mon YYYY HH24:MI "UTC"'),p->>'place',due);
    if (p->>'approve')::bool then d.agreed:=array[me];
    elsif op='request' then
      insert into messages(deal, author, body) values(d.id,me,p->>'description');

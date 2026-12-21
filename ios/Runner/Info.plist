@@ -12,7 +12,7 @@
         </dict>
     </array>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>Select photos of your work for a skill offer.</string>
+    <string>Select a profile picture or photos of your work for a skill offer.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

@@ -40,6 +40,7 @@ begin
        raise exception 'Resolve active deals and holds before closure.';
      end if;
      update restrictions set status='closed' where member=member_id;
+     delete from profile_photos where owner=member_id;
      delete from samples where offer in (select id from offers where owner=member_id);
      delete from saved where member=member_id or offer in (select id from offers where owner=member_id);
      delete from offer_notices where deal in (select id from deals where member_id in (requester,helper));
@@ -47,7 +48,7 @@ begin
        modes='{free}',wanted='',art='',price=0,revision=revision+1 where owner=member_id;
      update messages set body='[removed]' where author=member_id;
      update reviews set body='' where member_id in (author,target);
-     update terms set title='Removed skill',description='Removed details',place='Removed',deadline='Removed',
+     update terms set title='Removed skill',description='Removed details',place='Removed',deadline='Removed',deadline_at=null,
        give=case when mode='swap' then 'Removed' else '' end
        where deal in (select id from deals where member_id in (requester,helper));
      update profiles set name='Former student',department='Removed',year='–',bio='',color=0,auth_id=null

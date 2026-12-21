@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
  const browser=await chromium.launch({channel:'chrome',headless:true});
  const url='http://127.0.0.1:'+(Number(process.argv[2]) || 8788)+'/';
  const errors=[];
- const page=async()=>{
-  const p=await browser.newPage({viewport:{width:390,height:844}});
+ const page=async timezoneId=>{
+  const p=await browser.newPage({viewport:{width:390,height:844},timezoneId});
   p.on('pageerror',e=>errors.push(e.message));
   p.on('response',async r=>{if(r.status()>=400&&r.url().endsWith('rpc'))errors.push(await r.text())});
   await p.goto(url);return p;
@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
  const save=async(p,name)=>p.screenshot({path:'../build/'+name+'.png'});
  const state=async student=>(await fetch(url+'rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({student,action:'state',payload:{}})})).json();
  try{
- const [a,b]=await Promise.all([page(),page()]);
+ const [a,b]=await Promise.all([page('Europe/Istanbul'),page('UTC')]);
  await a.waitForTimeout(3800);
  for(const [p,y] of [[a,245],[b,336]]){await click(p,350,24);await click(p,177,y);await click(p,114,804);await click(p,140,210)}
  await save(a,'pending');
@@ -46,13 +46,25 @@ const assert = require('node:assert/strict');
  await click(a,99,235);await a.keyboard.type('Design a photography club flyer');
  await click(a,126,505);await save(a,'terms');
  await a.mouse.wheel(0,1100);await a.waitForTimeout(700);await save(a,'deadline');
- await click(a,110,590);await a.keyboard.type('Friday by 4 pm');
+ // Both dialogs require confirmation. Tomorrow at 17:00 in Istanbul is 14:00 UTC.
+ await a.locator('flt-semantics-placeholder').first().evaluate(el=>el.click());
+ const confirmPicker=async(x,name)=>{
+  await click(a,x,580);
+  await save(a,name);
+  const ok=a.getByRole('button',{name:'OK',exact:true});
+  const box=await ok.boundingBox({timeout:3000});
+  await click(a,box.x+box.width/2,box.y+box.height/2);
+ };
+ await confirmPicker(110,'deadline-calendar');
+ await confirmPicker(285,'deadline-time');
+ await save(a,'deadline-selected');
  await click(a,145,787);await a.mouse.wheel(0,1000);await a.waitForTimeout(600);
  await save(a,'preview');
- await click(a,160,640);await save(a,'hours-request');
+ await click(a,160,657);await save(a,'hours-request');
  const fresh=(await state(1)).deals[0];
  assert.equal(fresh.terms.mode,'hours');
  assert.equal(fresh.terms.minutes,60);
+ assert.match(new Date(fresh.terms.deadline_at).toISOString(),/T14:00:00\.000Z$/);
  assert.equal(fresh.agreed.length,1);
  assert.equal(fresh.status,'pending');
  await click(b,28,26);
@@ -60,7 +72,7 @@ const assert = require('node:assert/strict');
  await save(b,'inbox');
  await click(b,132,211);
  await save(b,'hours-agree');
- await click(b,171,655);
+ await click(b,171,674);
  const updated=await state(1);
  assert.equal(updated.deals[0].status,'active');
  assert.equal(updated.wallet.available,30);

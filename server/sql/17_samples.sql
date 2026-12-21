@@ -88,3 +88,5 @@ begin
 end $$;
 create or replace trigger validate_sample before insert or update of data on sm.samples
  for each row execute function sm.check_sample();
+create or replace trigger validate_photo before insert or update of data on sm.profile_photos
+ for each row execute function sm.check_sample();

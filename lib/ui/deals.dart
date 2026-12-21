@@ -307,7 +307,7 @@ class Summary extends StatelessWidget {
       gap,
       for (final (k, v) in [
         ('Task', t['description']),
-        ('Deadline', t['deadline']),
+        ('Deadline', deadlineLabel(t)),
         ('Where', t['place']),
       ]) ...[
         panel(

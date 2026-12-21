@@ -34,12 +34,121 @@ class ProfileForm extends StatefulWidget {
 
 class _ProfileFormState extends State<ProfileForm> with Inputs {
   late final RowData p = widget.edit ? store.profile(store.me) : {};
+  Uint8List? preview;
+  bool removed = false, picking = false, saving = false;
+  bool get hasPhoto => preview != null || (!removed && p['photo_id'] != null);
+
+  Future<void> pickPhoto() async {
+    setState(() => picking = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 300,
+        maxHeight: 300,
+        imageQuality: 90,
+        requestFullMetadata: false,
+      );
+      if (file == null || !mounted) return;
+      if (await file.length() > 400000) throw 'Choose a smaller PNG or JPEG.';
+      final bytes = await profileThumbnail(await file.readAsBytes());
+      if (mounted) {
+        setState(() {
+          preview = bytes;
+          removed = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        toast(
+          context,
+          e is String ? e : 'Could not open this picture. Try a PNG or JPEG.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
+  Widget pictureEditor() {
+    final name = input('name', p['name']);
+    return Column(
+      children: [
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: name,
+          builder: (_, value, _) {
+            final draft = {
+              ...p,
+              'name': value.text,
+              if (removed) 'photo_id': null,
+            };
+            return preview == null
+                ? avatar(draft, 88)
+                : _photoCircle(preview!, 88, _initials(draft, 88));
+          },
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: picking || saving ? null : pickPhoto,
+              icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+              label: Text(
+                picking
+                    ? 'Opening…'
+                    : hasPhoto
+                    ? 'Change photo'
+                    : 'Add photo',
+              ),
+            ),
+            if (hasPhoto)
+              TextButton(
+                onPressed: picking || saving
+                    ? null
+                    : () => setState(() {
+                        preview = null;
+                        removed = p['photo_id'] != null;
+                      }),
+                child: Text(
+                  'Remove',
+                  style: TextStyle(color: context.colors.error),
+                ),
+              ),
+          ],
+        ),
+        sub('Optional · Visible to other members'),
+      ],
+    );
+  }
+
+  Future<void> save() async {
+    if (value('name').length < 2 ||
+        value('department').length < 2 ||
+        value('year').isEmpty) {
+      toast(context, 'Add your name, department and year.');
+      return;
+    }
+    setState(() => saving = true);
+    final changed = preview != null || removed;
+    final id = await act(context, changed ? 'profile_with_photo' : 'profile', {
+      for (final f in controls.keys) f: value(f),
+      if (changed) ...{
+        'photo_id': p['photo_id'],
+        'photo': preview == null ? null : base64Encode(preview!),
+      },
+    });
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (id != null && widget.edit) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext c) => Scaffold(
     appBar: widget.edit
         ? bar('Edit profile')
         : AppBar(title: const Text('Create your profile')),
     body: scroll([
+      pictureEditor(),
+      space,
       labelled(
         'Full name',
         field(input('name', p['name']), 'Full name', limit: 56),
@@ -65,18 +174,7 @@ class _ProfileFormState extends State<ProfileForm> with Inputs {
           limit: 360,
         ),
       ),
-      button('Save profile', () async {
-        if (value('name').length < 2 ||
-            value('department').length < 2 ||
-            value('year').isEmpty) {
-          toast(c, 'Add your name, department and year.');
-          return;
-        }
-        final id = await act(c, 'profile', {
-          for (final f in controls.keys) f: value(f),
-        });
-        if (c.mounted && id != null && widget.edit) Navigator.pop(c);
-      }),
+      button('Save profile', picking || saving ? null : save),
       if (!widget.edit)
         TextButton(onPressed: store.leave, child: const Text('Sign out')),
     ]),
@@ -226,15 +324,21 @@ class _OfferFormState extends State<OfferForm> with Inputs {
         const SizedBox(height: 7),
       ],
       gap,
-      if (modes.contains('swap'))
+      if (modes.contains('swap')) ...[
         labelled(
           'What would you like in return?',
-          field(
-            input('wanted', o['wanted']),
-            'Poster design, photography',
-            limit: 150,
-          ),
+          col([
+            field(
+              input('wanted', o['wanted']),
+              'Poster design, photography',
+              limit: 150,
+            ),
+            sub(
+              'Separate skills with commas to help students find mutual matches.',
+            ),
+          ]),
         ),
+      ],
       if (modes.contains('paid'))
         labelled(
           'Starting price in Turkish lira',
@@ -303,11 +407,13 @@ class Proposal extends StatefulWidget {
     super.key,
     this.existing,
     this.initial,
+    this.swapOffer,
     this.question = false,
   });
   final RowData offer;
   final RowData? existing;
   final String? initial;
+  final RowData? swapOffer;
   final bool question;
   @override
   State<Proposal> createState() => _ProposalState();
@@ -320,6 +426,7 @@ class _ProposalState extends State<Proposal> with Inputs {
     if (t['mode'] != null) t['mode'],
   };
   late String mode = t['mode'] ?? widget.initial ?? modes.first;
+  late final deadline = DeadlineDraft(t);
   bool preview = false;
   RowData terms() => {
     'mode': mode,
@@ -328,14 +435,19 @@ class _ProposalState extends State<Proposal> with Inputs {
     'minutes': minutes('minutes'),
     'effort': mode == 'swap' ? minutes('effort') : 60,
     'price': mode == 'paid' ? price() : 0,
-    'deadline': value('deadline'),
+    'deadline_at': deadline.instant!.toUtc().toIso8601String(),
     'place': value('place'),
     'title': t['title'] ?? o['title'],
   };
   Future<void> submit() async {
+    final problem = deadline.error(DateTime.now());
+    if (problem != null) {
+      if (preview) setState(() => preview = false);
+      toast(context, problem);
+      return;
+    }
     if (!preview) {
       if (value('description').length < 3 ||
-          value('deadline').isEmpty ||
           value('place').isEmpty ||
           minutes('minutes') < 1 ||
           minutes('minutes') > 1440 ||
@@ -385,6 +497,20 @@ class _ProposalState extends State<Proposal> with Inputs {
       if (live == null) return unavailableOffer();
       if (o['revision'] != live['revision']) {
         return unavailableOffer(changed: true);
+      }
+      final own = widget.swapOffer;
+      if (own != null && mode == 'swap') {
+        final source = store.activeOffer(own['id']);
+        if (source == null || source['revision'] != own['revision']) {
+          return Scaffold(
+            appBar: bar('Propose swap'),
+            body: scroll([
+              title('Your offer has changed.'),
+              gap,
+              sub('Go back to Matches to review available swaps.'),
+            ]),
+          );
+        }
       }
     }
     return form(c);
@@ -497,14 +623,21 @@ class _ProposalState extends State<Proposal> with Inputs {
                   ? 'What do you want in return?'
                   : 'What can you offer $name?',
               field(
-                input('give', t['give']),
+                input('give', t['give'] ?? widget.swapOffer?['title']),
                 o['wanted'] == '' ? 'A skill in return' : o['wanted'],
                 limit: 120,
               ),
             ),
             labelled(
               'Requester’s effort in minutes',
-              field(input('effort', t['effort'] ?? 60), '60', number: true),
+              field(
+                input(
+                  'effort',
+                  t['effort'] ?? widget.swapOffer?['minutes'] ?? 60,
+                ),
+                '60',
+                number: true,
+              ),
             ),
           ],
           if (mode == 'paid')
@@ -535,14 +668,7 @@ class _ProposalState extends State<Proposal> with Inputs {
               number: true,
             ),
           ),
-          labelled(
-            'When?',
-            field(
-              input('deadline', t['deadline']),
-              'e.g. Friday by 4 pm',
-              limit: 80,
-            ),
-          ),
+          _DeadlineFields(deadline, t['deadline'], () => setState(() {})),
           labelled(
             'Where?',
             field(

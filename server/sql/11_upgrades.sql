@@ -5,7 +5,7 @@ alter table upgrades enable row level security;
 lock table upgrades in exclusive mode;
 do $$
 begin
- if exists(select from upgrades where version>3) then raise exception 'Installer is older than this database.'; end if;
+ if exists(select from upgrades where version>5) then raise exception 'Installer is older than this database.'; end if;
  if not exists(select from upgrades where version=1) then
    -- Existing keys get a full retention interval starting at upgrade time.
    alter table receipts add column recorded_at timestamptz not null default now();

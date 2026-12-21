@@ -13,7 +13,7 @@ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQU
 const listing = {title:'Guitar lessons',description:'Learn to play',category:'Music',
   wanted:'',modes:['hours'],minutes:60,price:0,images:[png]}
 const proposal = {title:listing.title,mode:'hours',minutes:60,description:'Easy chords',
-  approve:true,deadline:'Friday',place:'Online'}
+  approve:true,deadline_at:'2099-12-31T23:30:00.000Z',place:'Online'}
 
 function helpers(c) {
   const rows = async (s,args) => (await c.query(s,args)).rows
@@ -39,7 +39,7 @@ async function baseline(c) {
   return helpers(c).scalar(`select jsonb_build_object(
     'wallets',(select jsonb_agg(w order by owner) from sm.wallets w),
     'deals',(select jsonb_agg(to_jsonb(d)-'sync_xid' order by id) from sm.deals d),
-    'terms',(select jsonb_agg(t order by deal,revision) from sm.terms t),
+    'terms',(select jsonb_agg(jsonb_strip_nulls(to_jsonb(t)) order by deal,revision) from sm.terms t),
     'ledger',(select jsonb_agg(to_jsonb(m)-'sync_xid' order by id) from sm.movements m),
     'chats',(select jsonb_agg(to_jsonb(m)-'sync_xid' order by id) from sm.messages m),
     'offers',(select jsonb_agg(to_jsonb(o)-'sync_xid' order by id) from sm.offers o),
@@ -91,7 +91,7 @@ export async function checkPilot(db) {
             await c.query('grant execute on function public.skillmate(text,jsonb) to anon')
           }
           const versions = await scalar("select jsonb_agg(u order by version) from sm.upgrades u")
-          assert.deepEqual(versions.map(v=>v.version),[1,2,3])
+          assert.deepEqual(versions.map(v=>v.version),[1,2,3,4,5])
           await c.query(cloud)
           assert.deepEqual(await scalar("select jsonb_agg(u order by version) from sm.upgrades u"),versions)
           if (anon) {
@@ -194,11 +194,31 @@ async function checkRules(c) {
   await c.query('insert into auth.users values($1,$2,now())',[user(7),'fixture7@example.test'])
   assert.deepEqual(await rpc(7,'state'),{me:user(7)})
   await assert.rejects(rpc(7,'samples',{id}),/profile/)
+  await assert.rejects(rpc(7,'profile_photo',{id}),/profile/)
   await assert.rejects(rpc(7,'thread',{id}),/profile/)
   await assert.rejects(write(2,'offer',{...listing,modes:['hours','hours']}),/distinct/)
   await assert.rejects(write(2,'offer',{...listing,modes:['swap'],wanted:' \t\n'}),/skill in return/)
   await assert.rejects(write(2,'profile',{name:' \t ',department:'Math',year:'2'}),/check constraint/)
-  const deal = await write(1,'request',{...proposal,offer:id})
+  const draft={...proposal,offer:id}
+  const count=()=>scalar('select count(*)::int from sm.deals')
+  const before=await count()
+  for (const deadline_at of [undefined,null,'Friday','2099-02-29T12:00:00Z',
+    '2099-12-31T23:30:00','2099-12-31T24:00:00Z','2020-01-01T12:00:00Z']) {
+    await assert.rejects(write(1,'request',{...draft,deadline:'Friday',deadline_at}),/deadline/)
+  }
+  assert.equal(await count(),before)
+  pass('missing, ambiguous, invalid and past deadlines leave no partial requests')
+  const deal = await write(1,'request',{...draft,deadline:'Ignore this text'})
+  const readDeal=async n=>(await rpc(n,'state',{version:2})).deals.find(d=>d.id===deal)
+  for (const n of [1,2]) {
+    const {terms}=await readDeal(n)
+    assert.equal(new Date(terms.deadline_at).toISOString(),proposal.deadline_at)
+    assert.equal(terms.deadline,'31 Dec 2099 23:30 UTC')
+  }
+  await assert.rejects(write(2,'revise',{...draft,id:deal,revision:1,deadline_at:'2000-01-01T00:00:00Z'}),/future deadline/)
+  assert.equal((await readDeal(1)).revision,1)
+  assert.deepEqual((await readDeal(1)).agreed,[user(1)])
+  pass('both students receive the same instant and a bad revision preserves approvals')
   const message = body=>write(1,'message',{id:deal,body})
   await message(' \t'+'a'.repeat(1200)+'\n ')
   assert.equal(await scalar('select body from sm.messages where deal=$1',[deal]),'a'.repeat(1200))
@@ -327,13 +347,46 @@ async function checkAccounts(c) {
   const {scalar,write,rpc}=helpers(c)
   const manage=(n,op)=>c.query("select sm.manage_account($1,$2,'Fixture review')",[user(n),op])
   await c.query('insert into auth.users values($1,$2,now())',[user(7),'fixture7@example.test'])
-  await write(7,'profile',{name:'Unused student',department:'Math',year:'2'})
+  const fields={name:'Unused student',department:'Math',year:'2'}
+  const save=args=>write(7,'profile_with_photo',{...fields,...args})
+  const read=id=>rpc(1,'profile_photo',{id})
+  const profile=state=>state.profiles.find(p=>p.id===user(7))
+  await save({photo:png,owner:user(1)})
+  const initial=await rpc(1,'state',{version:2})
+  const firstPhoto=profile(initial).photo_id
+  assert(firstPhoto)
+  assert.equal(initial.profiles.find(p=>p.id===user(1)).photo_id,null)
+  assert(!JSON.stringify(initial).includes(png))
+  assert.deepEqual(await read(firstPhoto),{data:png})
+  await write(7,'profile',{...fields,bio:'Updated'})
+  await assert.rejects(save({photo_id:firstPhoto,photo:'broken image'}),/encoding/)
+  assert.equal(profile(await rpc(1,'state')).bio,'Updated')
+  assert.deepEqual(await read(firstPhoto),{data:png})
+  pass('profile creation, owner isolation, separate picture fetch and rollback on invalid data')
+  const replacement='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
+  await save({photo_id:firstPhoto,photo:replacement})
+  const changed=await rpc(1,'state',{version:2,generation:initial.generation,since:initial.since})
+  const secondPhoto=profile(changed).photo_id
+  assert.notEqual(secondPhoto,firstPhoto)
+  assert.deepEqual(await read(firstPhoto),{data:null})
+  await assert.rejects(save({photo_id:firstPhoto,photo:null}),/picture changed/)
+  assert.deepEqual(await read(secondPhoto),{data:replacement})
+  await save({photo_id:secondPhoto,photo:null})
+  assert.equal(profile(await rpc(1,'state',{version:2,generation:changed.generation,since:changed.since})).photo_id,null)
+  assert.deepEqual(await read(secondPhoto),{data:null})
+  pass('replacement and removal sync to another student and stale drafts cannot remove a newer picture')
+  await save({photo:png})
+  const lastPhoto=profile(await rpc(1,'state')).photo_id
   await write(7,'request_closure',{})
   await manage(7,'suspend')
   await assert.rejects(rpc(7,'state'),/suspended/)
+  await assert.rejects(rpc(7,'profile_photo',{id:lastPhoto}),/suspended/)
   await manage(7,'reinstate')
   assert.equal((await rpc(7,'state')).me,user(7))
   await manage(7,'close')
+  assert.deepEqual(await read(lastPhoto),{data:null})
+  assert.equal(profile(await rpc(1,'state')).photo_id,null)
+  pass('account closure deletes the profile picture')
   await c.query('delete from auth.users where id=$1',[user(7)])
   assert.equal(await scalar('select name from sm.profiles where id=$1',[user(7)]),'Former student')
   pass('an unused profile can close and release its Auth reference')
@@ -377,6 +430,7 @@ async function checkAccounts(c) {
   assert.notEqual(after.generation,before.generation)
   for (const state of [after,await rpc(1,'state')]) {
     assert.equal(state.deals.find(d=>d.id===first.id).peer_closed,true)
+    assert.equal(state.deals.find(d=>d.id===first.id).terms.deadline_at,null)
   }
   await assert.rejects(write(1,'message',{id:first.id,body:'Delayed message'}),/account is closed/)
   await assert.rejects(write(1,'review',draft),/account is closed/)

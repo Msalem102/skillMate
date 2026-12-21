@@ -71,7 +71,7 @@ The totals should match. Reconcile per-student events as well before real use. T
 
 Either participant can open an active Skill Hours deal and select **Request a Skill Hours review**. One case covers the deal. Both students see the status and outcome. The private note goes to the operator queue. A request leaves the minutes reserved and both students can still complete or cancel together.
 
-Before running a pilot, assign someone to check the queue and agree on a response window, evidence requirements and a way to hear from both students. There is no automatic timer or email alert. A free-text deadline or a period of silence alone cannot decide who receives the minutes.
+Before running a pilot, assign someone to check the queue and agree on a response window, evidence requirements and a way to hear from both students. There is no automatic timer or email alert. Passing a deadline or going silent does not decide who receives the minutes.
 
 1. As the database operator, run [review_holds.sql](../server/tool/review_holds.sql) in the SQL editor. It reads open requests without moving minutes. Check the original terms, hold start, cancellation request and completion votes. Older votes may lack a timestamp. Review both students' accounts and evidence of delivery. If the evidence is incomplete, leave the case open.
 2. Copy the case's `deal_id` and exact `reviewed_update` timestamp, including the time zone and fractional seconds. For a justified return to the requester choose `release`. To credit the helper for verified work choose `settle`. Both actions resolve the entire reservation.
