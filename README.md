@@ -2,13 +2,14 @@
 
 **A skill exchange platform for university students.**
 
-SkillMate helps students find classmates who can help them and offer their own skills in return. Swap skills, earn and spend Skill Hours, arrange a price directly or help each other for free.
+SkillMate connects students within and across universities. Students can swap skills, earn and spend Skill Hours, agree on a price directly or help each other for free.
 
 | | |
 |---|---|
 | **Student** | Mohamed Salem |
 | **Student number** | 25058911 |
-| **Course** | Mobile Programming (MTM4186) |
+| **Team** | 16 |
+| **Course** | Mobile Programming (MTM4681) |
 | **University** | Yildiz Technical University, Mathematical Engineering |
 
 ---
@@ -17,7 +18,9 @@ SkillMate helps students find classmates who can help them and offer their own s
 
 | | Link |
 |---|---|
-| 📄 Project document | [SkillMate.pdf](SkillMate.pdf) |
+| Project report | [SkillMate mobile app report](docs/SkillMate-Report.pdf) |
+| GitHub repository | [https://github.com/Msalem102/skillMate](https://github.com/Msalem102/skillMate) |
+| Original design document | [SkillMate.pdf](SkillMate.pdf) |
 | 🎨 Figma design file | [Open in Figma](https://www.figma.com/design/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=0-1&t=LEIDCBv7QUZdTlRO-1) |
 | ▶️ Interactive prototype | [Try the prototype](https://www.figma.com/proto/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=20-763&p=f&t=CcT8ElqK9YkYtrmx-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=20%3A739&show-proto-sidebar=1) |
 
@@ -25,7 +28,7 @@ SkillMate helps students find classmates who can help them and offer their own s
 
 ## The problem
 
-Students on the same campus have many useful skills, like design, coding, photography, languages and tutoring. But they can't see each other's skills. Those skills are hidden in WhatsApp groups, Instagram stories and word of mouth, so students often don't know who can help them.
+Students often rely on group chats, Instagram stories and word of mouth to find help. Someone who needs a poster for an event might never see a designer’s offer if they’re in different groups.
 
 ## The solution
 
@@ -83,4 +86,4 @@ Three checks remain open for [this build](https://github.com/Msalem102/skillMate
 
 ---
 
-*Mobile Programming (MTM4186), Mohamed Salem, 25058911*
+*Mobile Programming (MTM4681), Team 16, Mohamed Salem, 25058911*
