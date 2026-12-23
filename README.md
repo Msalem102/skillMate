@@ -19,6 +19,7 @@ SkillMate connects students within and across universities. Students can swap sk
 | | Link |
 |---|---|
 | Project report | [SkillMate mobile app report](docs/SkillMate-Report.pdf) |
+| Project video | [Watch the SkillMate demo on Google Drive (5:50)](https://drive.google.com/file/d/1OFSpi0V_CjwtkjLH9Wu-OWNV6y5dUvFe/view?usp=sharing) |
 | GitHub repository | [https://github.com/Msalem102/skillMate](https://github.com/Msalem102/skillMate) |
 | Original design document | [SkillMate.pdf](SkillMate.pdf) |
 | 🎨 Figma design file | [Open in Figma](https://www.figma.com/design/E1BksVDKVAWuAckNAB7wqC/skillmate.?node-id=0-1&t=LEIDCBv7QUZdTlRO-1) |
