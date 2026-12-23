@@ -71,6 +71,16 @@ Explore highlights a mutual swap when two students offer skills each other wants
 
 The [running guide](RUNNING.md) covers the local demo, development checks and project folders. The [hosting guide](docs/hosting.md) covers email confirmation and the hosted database.
 
+## Testing status
+
+The local demo passed on macOS with two independent browser sessions. The backend also passed on Linux ARM64 in Docker, with additional database checks on emulated Linux x64.
+
+Three checks remain open for [this build](https://github.com/Msalem102/skillMate/commit/6f27320ae0d6ff20e70780442bd9f03d50ae30e8). These are gaps in test coverage.
+
+- **Live Google sign-in** remains unverified. The local demo uses fictional accounts.
+- **Native Windows setup** has not been tested on a Windows computer.
+- **Two physical computers** have not been tested together against the same hosted backend. Separate local installations each have their own database.
+
 ---
 
 *Mobile Programming (MTM4186), Mohamed Salem, 25058911*
