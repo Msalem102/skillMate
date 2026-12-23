@@ -39,7 +39,7 @@ extension _AppearanceColors on BuildContext {
   Color get line => colors.outlineVariant;
   Color get cool => colors.secondaryContainer;
   Color get success => colors.tertiaryContainer;
-  Color get warm => dark ? const Color(0xff502e27) : peach;
+  Color get warm => dark ? const Color(0xff473328) : peach;
   Color get warningText =>
       dark ? const Color(0xffffae89) : const Color(0xffa43712);
 }
@@ -49,34 +49,59 @@ final darkTheme = _theme(Brightness.dark);
 
 ThemeData _theme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
+  final inkColor = dark ? const Color(0xfff7f4ed) : ink;
+  final background = dark ? const Color(0xff1e1e1d) : paper;
+  final card = dark ? const Color(0xff2c2c2a) : Colors.white;
+  final soft = dark ? const Color(0xff383836) : const Color(0xfff2f0eb);
   final colors = ColorScheme.fromSeed(
-    seedColor: navy,
+    seedColor: ink,
     brightness: brightness,
-    primary: dark ? const Color(0xffb6caff) : navy,
-    onPrimary: dark ? const Color(0xff13254b) : Colors.white,
-    surface: dark ? const Color(0xff111724) : paper,
-    surfaceContainerLow: dark ? const Color(0xff202a3c) : Colors.white,
-    onSurface: dark ? const Color(0xffeff3ff) : navy,
-    onSurfaceVariant: dark ? const Color(0xffb4bfd6) : muted,
-    outlineVariant: dark ? const Color(0xff424f66) : line,
-    secondaryContainer: dark ? const Color(0xff233b5b) : ice,
-    onSecondaryContainer: dark
-        ? const Color(0xffacd4ff)
-        : const Color(0xff1e4f8f),
-    tertiaryContainer: dark ? const Color(0xff173e38) : mint,
+    primary: inkColor,
+    onPrimary: background,
+    primaryContainer: soft,
+    onPrimaryContainer: inkColor,
+    surface: background,
+    surfaceContainer: card,
+    surfaceContainerLow: card,
+    surfaceContainerHigh: soft,
+    surfaceContainerHighest: soft,
+    surfaceTint: Colors.transparent,
+    onSurface: inkColor,
+    onSurfaceVariant: dark ? const Color(0xffbdbab1) : muted,
+    outlineVariant: dark ? const Color(0xff41413e) : line,
+    secondary: inkColor,
+    secondaryContainer: soft,
+    onSecondaryContainer: inkColor,
+    tertiaryContainer: dark ? const Color(0xff334237) : const Color(0xffe6eee6),
     onTertiaryContainer: dark
-        ? const Color(0xff83e6c2)
-        : const Color(0xff0f6b4a),
+        ? const Color(0xffa1ceae)
+        : const Color(0xff35654b),
   );
   return ThemeData(
     useMaterial3: true,
-    fontFamily: 'Poppins',
+    fontFamily: 'DM Sans',
     colorScheme: colors,
     scaffoldBackgroundColor: colors.surface,
     textTheme: ThemeData(brightness: brightness).textTheme.apply(
-      fontFamily: 'Poppins',
-      bodyColor: colors.onSurface,
-      displayColor: colors.onSurface,
+      fontFamily: 'DM Sans',
+      bodyColor: inkColor,
+      displayColor: inkColor,
+    ),
+    dividerColor: colors.outlineVariant,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: inkColor,
+      contentTextStyle: TextStyle(color: background, fontFamily: 'DM Sans'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     appBarTheme: AppBarTheme(
       centerTitle: true,
@@ -84,7 +109,7 @@ ThemeData _theme(Brightness brightness) {
       foregroundColor: colors.onSurface,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        fontFamily: 'Poppins',
+        fontFamily: 'DM Sans',
         color: colors.onSurface,
         fontSize: 17,
         fontWeight: FontWeight.w600,
@@ -98,8 +123,8 @@ ThemeData _theme(Brightness brightness) {
       fillColor: colors.surfaceContainerLow,
       hintStyle: style(14, c: colors.onSurfaceVariant),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      enabledBorder: border(colors.outlineVariant),
-      focusedBorder: border(blue),
+      enabledBorder: border(card),
+      focusedBorder: border(inkColor),
       border: border(colors.outlineVariant),
     ),
   );

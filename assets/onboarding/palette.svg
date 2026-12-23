@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<defs><linearGradient id="honey" x2="45%" y2="100%"><stop stop-color="#ffe5ac"/><stop offset="1" stop-color="#e8a461"/></linearGradient></defs>
+<path fill="#cc824a" d="M56 24C50 3 17 10 8 30S21 62 34 58s-3-14 10-15 16-9 12-19"/>
+ <path fill="url(#honey)" d="M56 21C50 0 17 7 8 27S21 59 34 55s-3-14 10-15 16-9 12-19"/>
+ <circle cx="20" cy="40" r="5" fill="#ef6847"/>
+<circle cx="17" cy="27" r="5" fill="#499084"/>
+<circle cx="27" cy="17" r="5" fill="#8084c6"/>
+<circle cx="41" cy="16" r="5" fill="#fc9c52"/>
+ <g transform="rotate(36 42 32)">
+<path d="M39 28q3-46 6 0v9h-6" fill="#355b82"/>
+<path d="M39 28h6v9h-6" fill="#ebddd6"/>
+<path fill="#673e31" d="M39 37h6q7 12-5 16c5-6-8-5-1-16"/>
+</g>
+</svg>

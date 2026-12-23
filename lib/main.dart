@@ -16,6 +16,7 @@ import 'store.dart';
 part 'ui/common.dart';
 part 'ui/theme.dart';
 part 'ui/welcome.dart';
+part 'ui/intro_art.dart';
 part 'ui/explore.dart';
 part 'ui/matches.dart';
 part 'ui/offer_sort.dart';
@@ -63,7 +64,7 @@ class SkillMate extends StatelessWidget {
     darkTheme: darkTheme,
     themeMode: mode,
     builder: (context, child) => ColoredBox(
-      color: context.dark ? const Color(0xff0a0e18) : const Color(0xffdfe5f2),
+      color: context.dark ? const Color(0xff141413) : const Color(0xffeae8e2),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
@@ -88,6 +89,7 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   late bool intro = widget.showIntro;
+  bool returning = false;
   StreamSubscription<AuthState>? subscription;
   String? loadingUser;
   String? failure;
@@ -191,7 +193,14 @@ class _GateState extends State<Gate> {
     }
     if (store.ready) return const Home();
     if (store.me != null) return const ProfileForm();
-    if (intro) return Welcome(() => setState(() => intro = false));
-    return const Login();
+    if (intro) {
+      return Welcome(
+        (signIn) => setState(() {
+          returning = signIn;
+          intro = false;
+        }),
+      );
+    }
+    return Login(signIn: returning);
   });
 }

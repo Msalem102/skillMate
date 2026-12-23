@@ -40,7 +40,7 @@ SkillMate makes those skills visible. Each student has a profile that shows what
 
 ## Main features
 
-- **Student profiles** show a name, department, year, skills, work examples and reviews. Hosted signup verifies an email address. University enrollment is self-reported.
+- **Student profiles** show a name, department, year, skills, work examples and reviews. Students can add, change or remove their own photo in Edit profile. Hosted signup verifies an email address. University enrollment is self-reported.
 - **Explore by category**: design, coding, photography, languages, tutoring and more
 - **Requests and deals**: both students agree on what, when and how before work starts
 - **Fair-swap check**: shows whether a swap is balanced in time and effort
@@ -55,16 +55,17 @@ Find a skill  →  Compare helpers  →  Send a request  →  Agree on the deal 
 
 ## Design
 
+The [Flutter walkthrough](docs/screens.md) shows the current interface. The Figma links above document the original concept.
+
 | Element | Choice |
 |---|---|
-| Typeface | Poppins |
-| Navy | `#2C3A67` |
-| Blue | `#4D9FEC` |
-| Orange | `#FF6B3D` |
-| Green | `#22C58E` |
-| Background | `#F1EDEA` |
+| Headings | Newsreader |
+| Controls and body text | DM Sans |
+| Light background and text | `#F9F7F2` and `#24231F` |
+| Dark background and text | `#1E1E1D` and `#F7F4ED` |
+| Accent | `#EF803A` |
 
-The prototype includes an animated splash screen, two onboarding pages, sign-up, Explore, profiles, requests, the deal flow, messages and reviews.
+Explore highlights a mutual swap when two students offer skills each other wants. **All skills** shows more information about each student. Use **Saved** to revisit bookmarks and **Offer** in Explore or Profile to publish a skill.
 
 ## Run the app
 

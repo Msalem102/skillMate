@@ -1,36 +1,35 @@
 part of '../main.dart';
 
-Widget stats(RowData p) {
+Widget stats(BuildContext c, RowData p) {
   final id = p['id'];
+  final reviews = store.reviews(id).length;
   return panel(
     col([
-      Row(
-        children: [
-          avatar(p, 65),
-          hgap,
-          Expanded(
-            child: col([
-              title(p['name'], 19),
-              sub("${p['department']} · ${p['year']}"),
-              if (local) sub('Demo student'),
-            ]),
-          ),
-        ],
+      avatar(p, size: 80, padding: const EdgeInsets.only(bottom: 12)),
+      headline(p['name'], 31, TextAlign.center),
+      Text(
+        "${p['department']} · ${p['year']}",
+        style: style(14, c: c.muted),
+        textAlign: TextAlign.center,
       ),
-      if (p['bio'] != '') ...[gap, sub(p['bio'], 13)],
+      if (local) sub('Demo student'),
+      if (p['bio'] != '' && p['id'] != store.me) ...[gap, sub(p['bio'], 14)],
+      gap,
+      Divider(color: c.line),
       gap,
       Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           for (final (a, b) in [
-            ('deals', p['completed'].toString()),
+            (p['completed'] == 1 ? 'deal' : 'deals', p['completed'].toString()),
             ('rating', store.rating(id)),
-            ('reviews', store.reviews(id).length.toString()),
+            (reviews == 1 ? 'review' : 'reviews', reviews.toString()),
           ])
-            col([title(b, 16), sub(a)], center: true),
+            Expanded(child: col([title(b, 18), sub(a, 13)], center: true)),
         ],
       ),
-    ]),
+    ], center: true),
+    radius: 40,
+    pad: 20,
   );
 }
 
@@ -63,8 +62,12 @@ class Profile extends StatelessWidget {
     return scroll([
       Row(
         children: [
-          Expanded(child: title('My profile', 23)),
-          IconButton(
+          Expanded(child: headline('My profile', 36)),
+          IconButton.filled(
+            style: IconButton.styleFrom(
+              backgroundColor: c.card,
+              foregroundColor: c.colors.onSurface,
+            ),
             tooltip: 'Edit profile',
             onPressed: () => go(c, const ProfileForm(edit: true)),
             icon: const Icon(Icons.edit_outlined),
@@ -72,34 +75,36 @@ class Profile extends StatelessWidget {
         ],
       ),
       gap,
-      stats(p),
+      stats(c, p),
       gap,
       panel(
         Row(
           children: [
-            const Icon(Icons.schedule, color: Colors.white),
+            emblem(Icons.schedule_rounded),
             hgap,
             Expanded(
               child: col([
-                txt('Skill Hours', 16, FontWeight.w600, Colors.white),
-                txt(
+                title('Skill Hours', 17),
+                sub(
                   '${duration(wallet['available'])} available · ${duration(wallet['held'])} reserved',
-                  12,
-                  FontWeight.w400,
-                  Colors.white,
+                  13,
                 ),
               ]),
             ),
-            const Icon(Icons.chevron_right, color: Colors.white),
+            const Icon(Icons.chevron_right),
           ],
         ),
-        color: navy,
         tap: () => go(c, const Wallet()),
       ),
       gap,
       const _AppearanceSetting(),
       space,
-      title('My skills', 16),
+      Row(
+        children: [
+          Expanded(child: headline('My skills', 25)),
+          offerButton(c),
+        ],
+      ),
       gap,
       for (final o in mine.where((o) => o['active'])) ...[
         panel(
@@ -114,7 +119,7 @@ class Profile extends StatelessWidget {
                   methods(o),
                 ]),
               ),
-              txt('Edit', 13, FontWeight.w600, blue),
+              txt('Edit', 13, FontWeight.w600, c.colors.primary),
             ],
           ),
           pad: 12,
@@ -122,11 +127,12 @@ class Profile extends StatelessWidget {
         ),
         gap,
       ],
-      button(
-        '+ Add another skill',
-        () => go(c, const OfferForm()),
-        outline: true,
-      ),
+      if ((p['bio'] as String?)?.isNotEmpty == true) ...[
+        gap,
+        headline('About me', 25),
+        gap,
+        panel(txt(p['bio'], 15)),
+      ],
       if (archived.isNotEmpty) ...[
         space,
         title('Archived skills', 16),
@@ -152,14 +158,14 @@ class Profile extends StatelessWidget {
       space,
       for (final (s, i) in [
         ('My requests', 1),
-        ('Messages', 3),
+        ('Messages', 2),
         ('Privacy & safety', 4),
       ]) ...[
         panel(
           Row(
             children: [
               Expanded(child: txt(s)),
-              art('1_2076_Chevron.svg', h: 15),
+              const Icon(Icons.chevron_right_rounded),
             ],
           ),
           radius: 12,
@@ -275,19 +281,25 @@ Widget unavailableOffer({bool changed = false}) => Scaffold(
 );
 
 class OfferDetail extends StatelessWidget {
-  const OfferDetail(this.id, {super.key});
+  const OfferDetail(this.id, {this.swapOffer, super.key});
   final String id;
+  final RowData? swapOffer;
   @override
   Widget build(BuildContext context) => watch(() {
     final offer = store.activeOffer(id);
     if (offer == null) return unavailableOffer();
-    return _PublishedOffer(offer, key: ValueKey((id, offer['revision'])));
+    return _PublishedOffer(
+      offer,
+      swapOffer: swapOffer,
+      key: ValueKey((id, offer['revision'])),
+    );
   });
 }
 
 class _PublishedOffer extends StatefulWidget {
-  const _PublishedOffer(this.offer, {super.key});
+  const _PublishedOffer(this.offer, {this.swapOffer, super.key});
   final RowData offer;
+  final RowData? swapOffer;
   @override
   State<_PublishedOffer> createState() => _PublishedOfferState();
 }
@@ -300,6 +312,22 @@ class _PublishedOfferState extends State<_PublishedOffer> {
   @override
   Widget build(BuildContext c) {
     final p = store.profile(o['owner']), name = firstName(p);
+    final own = widget.swapOffer;
+    // Recheck both listings after refreshes while the detail page is open.
+    final source = own == null ? null : store.activeOffer(own['id']);
+    final match =
+        source != null &&
+            SwapMatches([source, o], store.me).byOffer.containsKey(o['id'])
+        ? source
+        : null;
+    void propose([String? method]) {
+      final mode = method ?? (match == null ? null : 'swap');
+      go(
+        c,
+        Proposal(o, initial: mode, swapOffer: mode == 'swap' ? match : null),
+      );
+    }
+
     return Scaffold(
       appBar: bar(
         "$name's profile",
@@ -313,7 +341,7 @@ class _PublishedOfferState extends State<_PublishedOffer> {
                 'value': !store.saved(o['id']),
               }),
               icon: Icon(
-                store.saved(o['id']) ? Icons.favorite : Icons.favorite_outline,
+                store.saved(o['id']) ? Icons.bookmark : Icons.bookmark_outline,
                 color: c.colors.onSurface,
               ),
             ),
@@ -345,16 +373,19 @@ class _PublishedOfferState extends State<_PublishedOffer> {
               hgap,
               Expanded(
                 flex: 3,
-                child: button('Send request', () => go(c, Proposal(o))),
+                child: button(
+                  match == null ? 'Send request' : 'Propose swap',
+                  () => propose(),
+                ),
               ),
             ],
           ),
         ),
       ),
       body: scroll([
-        stats(p),
+        stats(c, p),
         space,
-        title(o['title']),
+        headline(o['title'], 28),
         gap,
         txt(o['description'], 13, FontWeight.w400, c.muted),
         gap,
@@ -379,13 +410,13 @@ class _PublishedOfferState extends State<_PublishedOffer> {
               ],
             ),
             pad: 12,
-            tap: () => go(c, Proposal(o, initial: m)),
+            tap: () => propose(m),
           ),
           const SizedBox(height: 6),
         ],
         if (o['samples'] > 0 || o['art'] != '') ...[
           space,
-          title('Previous work', 15),
+          headline('Previous work', 24),
           gap,
           FutureBuilder<List>(
             future: photos,
@@ -394,6 +425,7 @@ class _PublishedOfferState extends State<_PublishedOffer> {
               final images = <Widget>[
                 for (final data in s.data ?? []) galleryImage(data),
                 if (o['art'] == 'poster') ...[
+                  illustration('poster', 92),
                   art('1_281_ThumbPoster110X921.png', w: 110, h: 92),
                   art('1_281_ThumbnailLogo.svg', w: 110, h: 92),
                   art('1_281_ThumbnailSocial.svg', w: 110, h: 92),
@@ -443,7 +475,7 @@ class _PublishedOfferState extends State<_PublishedOffer> {
           ),
         ],
         space,
-        title('Reviews', 15),
+        headline('Reviews', 24),
         gap,
         if (store.reviews(p['id']).isEmpty) sub('No reviews yet.'),
         for (final r in store.reviews(p['id'])) ...[

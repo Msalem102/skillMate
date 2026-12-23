@@ -1,304 +1,348 @@
 part of '../main.dart';
 
-// Lighten only the navy strokes of the logo on dark backgrounds.
-class _DarkLogo extends ColorMapper {
-  const _DarkLogo();
-  @override
-  Color substitute(String? id, String element, String attribute, Color color) =>
-      color == const Color(0xff2f3a64) ? const Color(0xffeff3ff) : color;
-}
-
-Widget _mark(BuildContext c, String file, double width, [double? height]) =>
-    SvgPicture.asset(
-      'assets/figma/$file',
-      width: width,
-      height: height,
-      colorMapper: c.dark ? const _DarkLogo() : null,
-    );
-
 class Welcome extends StatefulWidget {
   const Welcome(this.done, {super.key});
-  final VoidCallback done;
+  final ValueChanged<bool> done;
   @override
   State<Welcome> createState() => _WelcomeState();
 }
 
-class _WelcomeState extends State<Welcome> with SingleTickerProviderStateMixin {
-  late final AnimationController motion = AnimationController(
+class _WelcomeState extends State<Welcome> with TickerProviderStateMixin {
+  final pager = PageController();
+  late final launch = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2700),
+  );
+  late final orbit = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 12),
-  )..repeat();
-  final pager = PageController();
-  bool splash = true;
+  );
   int page = 0;
+  bool reduced = false;
+
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 1300), () {
-      if (mounted) setState(() => splash = false);
+    launch.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _syncOrbit();
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      launch.value = 1;
+    } else if (launch.isDismissed) {
+      launch.forward();
+    }
+    _syncOrbit();
+  }
+
+  void _syncOrbit() {
+    if (page == 0 && launch.isCompleted && !reduced) {
+      if (!orbit.isAnimating) orbit.repeat();
+    } else {
+      orbit.stop();
+    }
+  }
+
+  @override
   void dispose() {
-    motion.dispose();
+    launch.dispose();
+    orbit.dispose();
     pager.dispose();
     super.dispose();
   }
 
-  Widget orbit() => FittedBox(
-    child: SizedBox.square(
-      dimension: 500,
-      child: AnimatedBuilder(
-        animation: motion,
-        builder: (_, _) {
-          final angle = math.sin(motion.value * math.pi * 2) * .13;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              for (final (i, r) in [(3, 440.0), (2, 288.0), (1, 148.0)])
-                art('20_771_Ring$i.svg', w: r, h: r),
-              for (final (emoji, x, y, bg) in [
-                ('👨🏾', 127, 68, 0xffffe2a1),
-                ('👩🏼', 440, 360, 0xffdfd7fa),
-                ('👩🏽', 311, 119, 0xffffceba),
-                ('👦🏻', 182, 378, 0xffbad6f9),
-                ('🎨', 421, 115, 0),
-                ('📷', 65, 372, 0),
-                ('🎸', 115, 181, 0),
-                ('💻', 388, 304, 0),
-                ('📚', 111, 282, 0),
-                ('🗣️', 221, 36, 0),
-              ])
-                Transform.rotate(
-                  angle: angle,
-                  child: Transform.translate(
-                    offset: Offset(x - 250.0, y - 250.0),
-                    child: Transform.rotate(
-                      angle: -angle,
-                      child: Container(
-                        width: 62,
-                        height: 62,
-                        decoration: bg == 0
-                            ? null
-                            : BoxDecoration(
-                                color: Color(bg),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 3,
-                                ),
-                              ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          emoji,
-                          style: TextStyle(fontSize: bg == 0 ? 44 : 37),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              _mark(context, '20_771_Mark.svg', 112, 74),
-            ],
+  void _turn(int index) {
+    if (reduced) {
+      pager.jumpToPage(index);
+    } else {
+      pager.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    body: SafeArea(
+      child: LayoutBuilder(
+        builder: (c, box) {
+          final height = math.max(510.0, box.maxHeight);
+          return SingleChildScrollView(
+            child: SizedBox(
+              height: height,
+              child: AnimatedBuilder(
+                animation: launch,
+                builder: (_, _) => _frame(c, box.maxWidth, height),
+              ),
+            ),
           );
         },
       ),
     ),
   );
-  Widget match() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 24),
-    child: FittedBox(
-      child: SizedBox(
-        width: 342,
-        child: col([
-          Center(child: _mark(context, '20_1280_Mark.svg', 48)),
-          space,
-          for (final (icon, s, color, right) in [
-            ('👩🏽', 'I can teach guitar 🎸', orange, false),
-            ('👦🏻', 'I can teach Spanish 🇪🇸', blue, true),
-          ]) ...[
-            if (right)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: CircleAvatar(
-                    radius: 26,
-                    backgroundColor: navy,
-                    child: art('20_813_Arrows.svg', w: 18),
+
+  Widget _frame(BuildContext c, double width, double height) {
+    final compact = height < 705;
+    final inset = width < 365 ? 15.0 : 21.0;
+    final header = compact ? 54.0 : 68.0;
+    final footer = compact ? 135.0 : 167.0;
+    final artHeight = height - header - footer - (compact ? 94 : 133);
+    final diameter = math.min(width - inset * 1.6, artHeight * .94);
+    final markSize = diameter * .235;
+    final ms = launch.value * launch.duration!.inMilliseconds;
+    final reveal = _phase(ms, 1720, 520);
+    final locked = ms < 1910;
+    // Hand the logo to the swipeable page once it reaches the center ring.
+    final dock = _phase(ms, 1400, 760);
+    final origin = height / 2 - 30;
+    final target = header + artHeight / 2;
+    final wordmark = _phase(ms, 370, 420);
+    final pages = PageView(
+      controller: pager,
+      onPageChanged: (i) {
+        setState(() => page = i);
+        _syncOrbit();
+      },
+      children: [
+        Column(
+          children: [
+            SizedBox(
+              height: artHeight,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  _Orbit(diameter, ms, orbit),
+                  if (dock == 1) _SwapMark(size: markSize),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Opacity(
+                opacity: reveal,
+                child: _caption(c, false, compact, inset),
+              ),
+            ),
+          ],
+        ),
+        Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset + 4),
+                child: _SwapExample(page == 1),
+              ),
+            ),
+            SizedBox(
+              height: compact ? 139 : 184,
+              child: _caption(c, true, compact, inset),
+            ),
+          ],
+        ),
+      ],
+    );
+    final content = Column(
+      children: [
+        Opacity(
+          opacity: reveal,
+          child: SizedBox(height: header, child: _header(c, inset, compact)),
+        ),
+        Expanded(child: pages),
+        Opacity(
+          opacity: _phase(ms, 1880, 520),
+          child: SizedBox(height: footer, child: _actions(c, inset, compact)),
+        ),
+      ],
+    );
+
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        ExcludeSemantics(
+          excluding: locked,
+          child: IgnorePointer(ignoring: locked, child: content),
+        ),
+        if (dock < 1)
+          Positioned(
+            top: origin + (target - origin) * dock - markSize / 2,
+            child: Transform.scale(
+              scale: 1.12 - .12 * dock,
+              child: _SwapMark(size: markSize, elapsed: ms),
+            ),
+          ),
+        if (ms < 1780)
+          Positioned(
+            top: height / 2 + 32 + 16 * (1 - wordmark),
+            child: Opacity(
+              opacity: wordmark * (1 - _phase(ms, 1335, 425)),
+              child: headline('SkillMate', 49),
+            ),
+          ),
+        if (locked)
+          Positioned.fill(
+            child: Semantics(
+              label: 'Skip SkillMate animation',
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => launch.value = 1,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _header(BuildContext c, double inset, bool compact) => Padding(
+    padding: EdgeInsets.fromLTRB(inset + 2, compact ? 0 : 12, 8, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'SkillMate',
+              style: style(
+                22,
+                w: FontWeight.w700,
+              ).copyWith(letterSpacing: -1.2),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () => widget.done(true),
+          child: txt('Skip', 15, FontWeight.w500, c.muted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _caption(BuildContext c, bool second, bool compact, double inset) {
+    final size = compact
+        ? 36.0
+        : second
+        ? 46.0
+        : 41.0;
+    final textStyle = TextStyle(
+      fontFamily: 'Newsreader',
+      fontSize: size,
+      fontWeight: FontWeight.w500,
+      height: 1.08,
+      letterSpacing: -size * .05,
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: col([
+            Text(
+              second ? 'Swap skills,' : 'Learn any skill.',
+              style: textStyle,
+            ),
+            Text(
+              second ? 'grow together.' : 'Teach what you know.',
+              style: textStyle.copyWith(
+                color: c.dark
+                    ? const Color(0xffffad76)
+                    : const Color(0xffbb501e),
+              ),
+            ),
+            if (second) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: 320,
+                child: Text(
+                  'Match with people who know what you want to learn — and want to learn what you know.',
+                  textAlign: TextAlign.center,
+                  style: style(15.5, c: c.muted),
+                ),
+              ),
+            ],
+          ], center: true),
+        ),
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext c, double inset, bool compact) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset),
+    child: Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (int i = 0; i < 2; i++)
+              AnimatedContainer(
+                duration: motionTime(c, 180),
+                width: i == page ? 21 : 6,
+                height: 6,
+                margin: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: i == page ? c.colors.primary : c.line,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+          ],
+        ),
+        SizedBox(height: compact ? 12 : 24),
+        Expanded(
+          child: Center(
+            child: SizedBox(
+              width: double.infinity,
+              height: compact ? 48 : 54,
+              child: FilledButton(
+                onPressed: page == 1
+                    ? () => widget.done(false)
+                    : () => _turn(1),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      txt(
+                        page == 0 ? 'Next' : 'Get Started',
+                        16,
+                        FontWeight.w600,
+                      ),
+                      hgap,
+                      const Icon(Icons.arrow_forward_rounded, size: 19),
+                    ],
                   ),
                 ),
               ),
-            Row(
-              textDirection: right ? TextDirection.rtl : TextDirection.ltr,
-              children: [
-                CircleAvatar(
-                  backgroundColor: right ? ice : peach,
-                  radius: 28,
-                  child: Text(icon, style: const TextStyle(fontSize: 32)),
-                ),
-                hgap,
-                Flexible(
-                  child: panel(
-                    txt(s, 15, FontWeight.w600, Colors.white),
-                    color: color,
-                    radius: 25,
-                  ),
-                ),
-              ],
-            ),
-          ],
-          space,
-          Center(
-            child: panel(
-              txt("✨  It's a match — start swapping", 14, FontWeight.w500),
-              radius: 24,
             ),
           ),
-        ]),
-      ),
-    ),
-  );
-  @override
-  Widget build(BuildContext c) => Scaffold(
-    body: Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: c.dark
-              ? const [
-                  Color(0xff233b5b),
-                  Color(0xff382937),
-                  Color(0xff111724),
-                  Color(0xff111724),
-                ]
-              : const [
-                  Color(0xffb9d4f4),
-                  Color(0xfffae0d2),
-                  Color(0xfff9f6f4),
-                  Color(0xfff9f6f4),
-                ],
-          stops: const [0, .35, .61, 1],
         ),
-      ),
-      child: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 360),
-          child: splash
-              ? Center(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: .35, end: 1),
-                    curve: Curves.easeOutCubic,
-                    duration: const Duration(milliseconds: 950),
-                    builder: (_, v, w) => Transform.scale(
-                      scale: v,
-                      child: Opacity(opacity: v, child: w),
-                    ),
-                    child: col([
-                      _mark(c, '20_763_Mark.svg', 100, 80),
-                      gap,
-                      title('SkillMate', 28),
-                    ], center: true),
-                  ),
-                )
-              : Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: widget.done,
-                        child: const Text('Skip'),
-                      ),
-                    ),
-                    Expanded(
-                      child: PageView(
-                        controller: pager,
-                        onPageChanged: (i) => setState(() => page = i),
-                        children: [
-                          ClipRect(
-                            child: OverflowBox(maxWidth: 500, child: orbit()),
-                          ),
-                          match(),
-                        ],
-                      ),
-                    ),
-                    if (page == 0)
-                      txt('Skillmate', 20, FontWeight.w600, c.muted),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                      child: FittedBox(
-                        child: col([
-                          txt(
-                            page == 0 ? 'Learn any skill.' : 'Swap skills,',
-                            32,
-                            FontWeight.w600,
-                          ),
-                          ShaderMask(
-                            blendMode: BlendMode.srcIn,
-                            shaderCallback: (r) => const LinearGradient(
-                              colors: [blue, Color(0xffa782d2), orange],
-                            ).createShader(r),
-                            child: txt(
-                              page == 0
-                                  ? 'Teach what you know.'
-                                  : 'grow together.',
-                              32,
-                              FontWeight.w600,
-                            ),
-                          ),
-                        ], center: true),
-                      ),
-                    ),
-                    if (page == 1)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 28,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          'Match with people who know what you want to learn — and want to learn what you know.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    space,
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (int i = 0; i < 2; i++)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: page == i ? 20 : 6,
-                            height: 6,
-                            margin: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: page == i ? c.colors.primary : c.line,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
-                      child: button(
-                        page == 0 ? 'Next' : 'Get Started',
-                        page == 1
-                            ? widget.done
-                            : () => pager.nextPage(
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOut,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
+        TextButton(
+          onPressed: page == 1 ? () => _turn(0) : () => widget.done(true),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              page == 1
+                  ? 'Back'
+                  : local
+                  ? 'Choose a student'
+                  : 'I already have an account',
+            ),
+          ),
         ),
-      ),
+        SizedBox(height: compact ? 6 : 14),
+      ],
     ),
   );
 }
 
 class Login extends StatefulWidget {
-  const Login({super.key});
+  const Login({super.key, this.signIn = false});
+  final bool signIn;
   @override
   State<Login> createState() => _LoginState();
 }
@@ -309,7 +353,7 @@ class _LoginState extends State<Login> {
   final email = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
-  _Step step = _Step.signup;
+  late _Step step = widget.signIn ? _Step.login : _Step.signup;
   bool waiting = false, reveal = false;
   String? error, notice;
 
@@ -419,9 +463,9 @@ class _LoginState extends State<Login> {
       body: SafeArea(
         child: scroll([
           space,
-          Center(child: _mark(c, '20_1280_Mark.svg', 60, 44)),
+          const Center(child: _SwapMark(size: 56)),
           space,
-          Center(child: title(heading, 25)),
+          Center(child: headline(heading, 36, TextAlign.center)),
           gap,
           if (local) ...[
             Text(
@@ -434,10 +478,13 @@ class _LoginState extends State<Login> {
               panel(
                 Row(
                   children: [
-                    avatar({'name': fixtures[i], 'color': i}),
-                    hgap,
-                    Expanded(child: title(fixtures[i], 15)),
-                    art('1_2076_Chevron.svg', h: 14),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: title(fixtures[i], 16),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded),
                   ],
                 ),
                 tap: waiting ? null : () => run(() => store.enter(i + 1)),

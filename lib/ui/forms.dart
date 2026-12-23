@@ -70,22 +70,12 @@ class _ProfileFormState extends State<ProfileForm> with Inputs {
   }
 
   Widget pictureEditor() {
-    final name = input('name', p['name']);
     return Column(
       children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: name,
-          builder: (_, value, _) {
-            final draft = {
-              ...p,
-              'name': value.text,
-              if (removed) 'photo_id': null,
-            };
-            return preview == null
-                ? avatar(draft, 88)
-                : _photoCircle(preview!, 88, _initials(draft, 88));
-          },
-        ),
+        if (preview != null)
+          _photoCircle(preview!, 88)
+        else if (!removed)
+          avatar(p, size: 88),
         Wrap(
           alignment: WrapAlignment.center,
           children: [
@@ -271,6 +261,8 @@ class _OfferFormState extends State<OfferForm> with Inputs {
   Widget build(BuildContext c) => Scaffold(
     appBar: bar(o.isEmpty ? 'Offer a skill' : 'Edit your skill'),
     body: scroll([
+      headline(o.isEmpty ? 'What can you share?' : 'Update your offer', 31),
+      space,
       labelled(
         'What can you help with?',
         field(
@@ -299,31 +291,24 @@ class _OfferFormState extends State<OfferForm> with Inputs {
           limit: 600,
         ),
       ),
-      title('How do you want to be paid back?', 15),
+      title('Ways to work together', 16),
       sub('Choose one or more ways to work.'),
       gap,
-      for (final m in labels.keys) ...[
-        panel(
-          Row(
-            children: [
-              Icon(
-                modes.contains(m) ? Icons.check_circle : Icons.circle_outlined,
-                color: modes.contains(m) ? green : c.muted,
-              ),
-              hgap,
-              badge(m),
-            ],
-          ),
-          outline: modes.contains(m) ? green : c.line,
-          pad: 13,
-          radius: 15,
-          tap: () => setState(() {
-            if (!modes.remove(m)) modes.add(m);
-          }),
-        ),
-        const SizedBox(height: 7),
-      ],
-      gap,
+      Wrap(
+        spacing: 7,
+        runSpacing: 7,
+        children: [
+          for (final m in labels.keys)
+            pill(
+              labels[m]!,
+              modes.contains(m),
+              () => setState(() {
+                if (!modes.remove(m)) modes.add(m);
+              }),
+            ),
+        ],
+      ),
+      space,
       if (modes.contains('swap')) ...[
         labelled(
           'What would you like in return?',
@@ -564,7 +549,7 @@ class _ProposalState extends State<Proposal> with Inputs {
             child: const Text('Edit details'),
           ),
         ] else ...[
-          title(t['title'] ?? o['title']),
+          headline(t['title'] ?? o['title'], 29),
           gap,
           labelled(
             widget.question
@@ -611,7 +596,7 @@ class _ProposalState extends State<Proposal> with Inputs {
               ),
               pad: 13,
               radius: 16,
-              outline: mode == m ? green : c.line,
+              outline: mode == m ? c.colors.primary : null,
               tap: () => setState(() => mode = m),
             ),
             const SizedBox(height: 8),

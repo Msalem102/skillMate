@@ -70,10 +70,20 @@ void main() {
     }
 
     ThemeData theme() => Theme.of(tester.element(find.byType(Home)));
-    Color? navigationColor() =>
-        (tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar
-                as Material)
-            .color;
+    Color? navigationColor() => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byWidget(
+                  tester
+                      .widget<Scaffold>(find.byType(Scaffold))
+                      .bottomNavigationBar!,
+                ),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
     await tester.pumpWidget(const SkillMate());
     await tester.pumpAndSettle();
     expect(theme().brightness, Brightness.light);

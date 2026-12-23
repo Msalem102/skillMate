@@ -128,8 +128,12 @@ void main() {
       expect(cards().take(2), ['Logo', 'Poster']);
       expect(find.text('Estimated time · 20m'), findsOneWidget);
       await tap(find.byTooltip('Saved offers'));
+      await tap(find.byTooltip('Filter students'));
       await tap(find.text('Design'));
       await tap(find.text('Paid'));
+      await tester.ensureVisible(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      await tap(find.text('Apply filters'));
       await tester.enterText(find.byType(TextField), 'post');
       await tester.pumpAndSettle();
       await sortBy('Lowest price');
@@ -154,6 +158,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Top rated'), findsOneWidget);
       expect(cards().first, 'Poster');
+      await tester.enterText(find.byType(TextField), 'post');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tap(find.byTooltip('Filter students'));
+      await tester.ensureVisible(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      await tap(find.text('Apply filters'));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('post'), findsOneWidget);
     },
   );
 }

@@ -35,7 +35,7 @@ class ActionInbox extends StatelessWidget {
                 gap,
               ],
               if (items.isNotEmpty) ...[
-                title('Waiting for you (${items.length})', 20),
+                headline('Waiting for you (${items.length})', 29),
                 const SizedBox(height: 4),
                 sub('Open a deal to review the details and respond.', 13),
                 space,
@@ -137,7 +137,7 @@ class _InboxCard extends StatelessWidget {
           ),
           gap,
         ],
-        title(terms['title'], 16),
+        headline(terms['title'], 25),
         if (prompt != null) ...[
           const SizedBox(height: 4),
           sub(prompt.detail, 13),
@@ -145,8 +145,7 @@ class _InboxCard extends StatelessWidget {
         gap,
         Row(
           children: [
-            avatar(peer, 26),
-            hgap,
+            _leadingPhoto(peer, 26),
             Expanded(child: txt(peer['name'], 12, FontWeight.w500)),
             hgap,
             badge(terms['mode']),

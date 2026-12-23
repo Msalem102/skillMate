@@ -9,11 +9,10 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int index = 0;
   void tab(int i) {
-    if (i == 2) {
-      go(context, const OfferForm());
-    } else {
-      setState(() => index = i);
-    }
+    if (index == i) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => index = i);
   }
 
   @override
@@ -39,9 +38,11 @@ class _HomeState extends State<Home> {
               child: IndexedStack(
                 index: index,
                 children: [
-                  Explore(actionCount: store.pendingActions.length),
+                  Explore(
+                    actionCount: store.pendingActions.length,
+                    onProfile: () => tab(3),
+                  ),
                   Requests(key: const ValueKey("requests")),
-                  const SizedBox(),
                   Messages(key: const ValueKey("messages")),
                   Profile(tab),
                 ],
@@ -50,74 +51,85 @@ class _HomeState extends State<Home> {
           ],
         ),
       ),
-      bottomNavigationBar: Material(
+      bottomNavigationBar: _navigation(c),
+    ),
+  );
+
+  Widget _navigation(BuildContext c) {
+    const destinations = [
+      ('Explore', Icons.explore_outlined),
+      ('Requests', Icons.assignment_outlined),
+      ('Messages', Icons.chat_bubble_outline_rounded),
+      ('Profile', Icons.person_outline_rounded),
+    ];
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+      child: Material(
         color: c.card,
-        child: SafeArea(
-          top: false,
+        elevation: 7,
+        shadowColor: const Color(0x30412a10),
+        borderRadius: BorderRadius.circular(48),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
           child: SizedBox(
-            height: 72,
+            height: 60,
             child: Stack(
               children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  child: Divider(height: 1, thickness: 1, color: c.line),
+                AnimatedAlign(
+                  alignment: Alignment(index * 2 / 3 - 1, 0),
+                  duration: motionTime(c, 240),
+                  curve: Curves.easeOutCubic,
+                  child: FractionallySizedBox(
+                    widthFactor: .25,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.cool,
+                        borderRadius: BorderRadius.circular(40),
+                      ),
+                    ),
+                  ),
                 ),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (int i = 0; i < 5; i++)
+                    for (final (i, (label, icon)) in destinations.indexed)
                       Expanded(
-                        child: InkWell(
-                          onTap: () => tab(i),
-                          child: col([
-                            if (i == 2)
-                              Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  art('1_161_Button.svg', w: 48, h: 48),
-                                  art('1_161_Plus.svg', w: 24, h: 24),
-                                ],
-                              )
-                            else ...[
-                              SizedBox(
-                                height: 34,
-                                child: Center(
-                                  child: Badge(
-                                    isLabelVisible:
-                                        (i == 1 && store.hasInboxUpdates) ||
-                                        (i == 3 && store.hasUnread),
-                                    backgroundColor: orange,
-                                    child: art(
-                                      '1_161_Icon${[5, 6, 0, 7, 8][i]}.svg',
-                                      w: 21,
-                                      h: 21,
-                                      color: index == i
-                                          ? c.colors.onSurface
-                                          : const Color(0xff9aa0ae),
-                                    ),
+                        child: Semantics(
+                          selected: index == i,
+                          button: true,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(40),
+                            onTap: () => tab(i),
+                            child: Center(
+                              child: col([
+                                Badge(
+                                  isLabelVisible:
+                                      (i == 1 && store.hasInboxUpdates) ||
+                                      (i == 2 && store.hasUnread),
+                                  backgroundColor: orange,
+                                  child: Icon(
+                                    icon,
+                                    size: 23,
+                                    color: c.colors.onSurface,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                            ],
-                            FittedBox(
-                              child: txt(
-                                [
-                                  'Explore',
-                                  'Requests',
-                                  'Offer',
-                                  'Messages',
-                                  'Profile',
-                                ][i],
-                                11,
-                                index == i ? FontWeight.w600 : FontWeight.w500,
-                                index == i || i == 2
-                                    ? c.colors.onSurface
-                                    : c.muted,
-                              ),
+                                const SizedBox(height: 3),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: txt(
+                                    label,
+                                    12,
+                                    i == index
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ], center: true),
                             ),
-                          ], center: true),
+                          ),
                         ),
                       ),
                   ],
@@ -127,13 +139,14 @@ class _HomeState extends State<Home> {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class Explore extends StatefulWidget {
-  const Explore({required this.actionCount, super.key});
+  const Explore({required this.actionCount, this.onProfile, super.key});
   final int actionCount;
+  final VoidCallback? onProfile;
   @override
   State<Explore> createState() => _ExploreState();
 }
@@ -147,6 +160,7 @@ class _ExploreState extends State<Explore> {
   late SwapMatches _swaps;
 
   Future<void> chooseOrder() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final selected = await showModalBottomSheet<OfferSort>(
       context: context,
       showDragHandle: true,
@@ -158,7 +172,9 @@ class _ExploreState extends State<Explore> {
   }
 
   Future<void> filters() async {
-    String dept = department;
+    FocusManager.instance.primaryFocus?.unfocus();
+    String dept = department, subject = cat, method = filter;
+    if (method == 'matches') method = 'all';
     int rating = stars;
     final options =
         store
@@ -176,7 +192,37 @@ class _ExploreState extends State<Explore> {
         builder: (ctx, update) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
           child: col([
-            title('Filter students', 20),
+            headline('Filters', 30),
+            gap,
+            title('Exchange method', 14),
+            gap,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in ['all', ...labels.keys])
+                  pill(
+                    labels[m] ?? 'Any method',
+                    method == m,
+                    () => update(() => method = m),
+                  ),
+              ],
+            ),
+            space,
+            title('Category', 14),
+            gap,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in ['', ...categories])
+                  pill(
+                    s.isEmpty ? 'All skills' : s,
+                    subject == s,
+                    () => update(() => subject = s),
+                  ),
+              ],
+            ),
             space,
             title('Minimum rating', 14),
             gap,
@@ -211,6 +257,8 @@ class _ExploreState extends State<Explore> {
             button('Apply filters', () {
               setState(() {
                 department = dept;
+                cat = subject;
+                if (filter != 'matches' || method != 'all') filter = method;
                 stars = rating;
               });
               Navigator.pop(ctx);
@@ -221,7 +269,25 @@ class _ExploreState extends State<Explore> {
     );
   }
 
-  bool onlySaved = false;
+  bool onlySaved = false, forYou = true;
+
+  void reset() {
+    search.clear();
+    setState(() {
+      query = cat = department = '';
+      filter = 'all';
+      stars = 0;
+      onlySaved = false;
+      forYou = true;
+      order = OfferSort.newest;
+    });
+  }
+
+  void openMatches() => setState(() {
+    filter = 'matches';
+    forYou = false;
+  });
+
   final search = TextEditingController();
   @override
   void dispose() {
@@ -264,35 +330,57 @@ class _ExploreState extends State<Explore> {
           (!onlySaved || store.saved(o['id']));
     });
     final offers = order.sorted(matches, store);
+    final filtered =
+        department.isNotEmpty || stars > 0 || cat.isNotEmpty || filter != 'all';
+    final highlight =
+        forYou &&
+            !onlySaved &&
+            !filtered &&
+            query.trim().isEmpty &&
+            order == OfferSort.newest
+        ? offers.where((o) => _swaps.byOffer.containsKey(o['id'])).firstOrNull
+        : null;
+    final section = onlySaved
+        ? 2
+        : forYou
+        ? 0
+        : 1;
+    final count = _swaps.byOffer.length;
+    final matchLabel = count == 0 ? 'Matches' : 'Matches ($count)';
+    final narrow = MediaQuery.sizeOf(c).width < 365;
+    final items = offers.where((o) => o != highlight).toList();
     final actionCount = widget.actionCount;
     return RefreshIndicator(
       onRefresh: () => store.refresh(silent: true),
       child: scroll([
         Row(
           children: [
-            art('1_161_SkillmateSymbol1.png', w: 26, h: 20),
-            const SizedBox(width: 7),
+            InkWell(
+              onTap: widget.onProfile,
+              customBorder: const CircleBorder(),
+              child: Tooltip(
+                message: 'My profile',
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: Center(
+                    child: avatar(
+                      p,
+                      size: narrow ? 36 : 42,
+                      fallback: const _SwapMark(size: 32),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            hgap,
             Expanded(
               child: FittedBox(
-                fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: title('SkillMate', 20),
+                fit: BoxFit.scaleDown,
+                child: title('SkillMate', 21),
               ),
             ),
-            IconButton(
-              tooltip: 'Saved offers',
-              onPressed: () => setState(() => onlySaved = !onlySaved),
-              icon: Icon(
-                onlySaved ? Icons.favorite : Icons.favorite_outline,
-                color: onlySaved ? orange : c.colors.onSurface,
-                size: 21,
-              ),
-            ),
-            IconButton.filled(
-              style: IconButton.styleFrom(
-                backgroundColor: c.card,
-                minimumSize: const Size(36, 36),
-              ),
+            IconButton.filledTonal(
               tooltip: store.hasOfferNotices
                   ? 'Unread offer updates'
                   : 'Action inbox',
@@ -304,217 +392,200 @@ class _ExploreState extends State<Explore> {
                     : Text(actionCount > 99 ? '99+' : '$actionCount'),
                 textColor: Colors.black,
                 backgroundColor: orange,
-                child: Icon(
-                  Icons.notifications_none_rounded,
-                  size: 22,
-                  color: c.colors.onSurface,
-                ),
+                child: const Icon(Icons.notifications_none_rounded, size: 22),
               ),
             ),
+            const SizedBox(width: 5),
+            offerButton(c),
           ],
         ),
-        const SizedBox(height: 6),
-        title('Hi ${firstName(p)}, what do you need help with today?', 21),
-        gap,
+        const SizedBox(height: 18),
         TextField(
           controller: search,
           onChanged: (s) => setState(() => query = s),
-          style: style(14),
+          style: style(15),
           decoration: InputDecoration(
-            hintText: 'Search skills, e.g. “poster design”',
-            hintStyle: style(13, c: c.muted),
-            prefixIcon: Padding(
-              padding: const EdgeInsets.all(14),
-              child: art('1_161_SearchIcon.svg', w: 19, h: 19, color: c.muted),
-            ),
-            suffixIcon: query.isEmpty
-                ? IconButton(
-                    tooltip: 'Filter students',
-                    onPressed: filters,
-                    icon: Icon(
-                      Icons.tune,
-                      size: 19,
-                      color: stars == 0 && department.isEmpty
-                          ? c.muted
-                          : orange,
-                    ),
-                  )
-                : IconButton(
+            constraints: const BoxConstraints(minHeight: 54),
+            contentPadding: const EdgeInsets.symmetric(vertical: 18),
+            hintText: narrow ? 'Search skills' : 'Search skills or people',
+            prefixIcon: const Icon(Icons.search_rounded, size: 23),
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (query.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear search',
                     onPressed: () {
                       search.clear();
                       setState(() => query = '');
                     },
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded, size: 19),
                   ),
-            enabledBorder: border(
-              c.card,
-            ).copyWith(borderRadius: BorderRadius.circular(28)),
-            focusedBorder: border(
-              blue,
-            ).copyWith(borderRadius: BorderRadius.circular(28)),
-          ),
-        ),
-        gap,
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final m in [
-                'all',
-                'matches',
-                'swap',
-                'paid',
-                'free',
-                'hours',
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 5),
-                  child: pill(
-                    switch (m) {
-                      'matches' =>
-                        _swaps.byOffer.isEmpty
-                            ? 'Matches'
-                            : 'Matches (${_swaps.byOffer.length})',
-                      'hours' => 'Hours',
-                      _ => labels[m] ?? 'All',
-                    },
-                    filter == m,
-                    () => setState(() => filter = m),
+                Container(width: 1, height: 20, color: c.line),
+                IconButton(
+                  tooltip: 'Filter students',
+                  onPressed: filters,
+                  icon: Badge(
+                    isLabelVisible: filtered && !mutual,
+                    backgroundColor: orange,
+                    child: const Icon(Icons.tune_rounded, size: 21),
                   ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 17),
-        SizedBox(
-          height: 83,
-          child: LayoutBuilder(
-            builder: (_, box) {
-              final width = math.max(58.0, box.maxWidth / 5.24);
-              return ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: categories.length,
-                separatorBuilder: (_, _) => SizedBox(
-                  width: (box.maxWidth - 5 * width).clamp(12, 80) / 4,
-                ),
-                itemBuilder: (_, i) => SizedBox(
-                  width: width,
-                  child: InkWell(
-                    onTap: () => setState(
-                      () => cat = cat == categories[i] ? '' : categories[i],
-                    ),
-                    child: col([
-                      Container(
-                        height: 54,
-                        width: 54,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: [
-                            c.dark ? c.cool : const Color(0xffcfe5ff),
-                            c.warm,
-                            c.success,
-                            c.cool,
-                            c.success,
-                          ][i % 5],
-                          borderRadius: BorderRadius.circular(16),
-                          border: cat == categories[i]
-                              ? Border.all(color: c.colors.onSurface, width: 2)
-                              : null,
-                        ),
-                        child: i < 5
-                            ? art(
-                                '1_161_Icon${i == 0 ? '' : i}.svg',
-                                w: 27,
-                                h: 27,
-                              )
-                            : Icon(
-                                [
-                                  Icons.movie_outlined,
-                                  Icons.music_note,
-                                  Icons.edit_note,
-                                  Icons.work_outline,
-                                  Icons.sports,
-                                  Icons.palette_outlined,
-                                  Icons.apps,
-                                ][i - 5],
-                                color: c.colors.onSurface,
-                              ),
-                      ),
-                      const SizedBox(height: 5),
-                      FittedBox(
-                        child: txt(categories[i], 11.5, FontWeight.w500),
-                      ),
-                    ], center: true),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          overflowAlignment: OverflowBarAlignment.start,
-          children: [
-            title(
-              mutual
-                  ? onlySaved
-                        ? 'Saved matches'
-                        : 'Mutual matches'
-                  : onlySaved
-                  ? 'Saved offers'
-                  : cat.isNotEmpty
-                  ? cat
-                  : query.isEmpty && filter == 'all'
-                  ? 'Skills on campus'
-                  : 'Matching skills',
-              16,
+              ],
             ),
-            Wrap(
-              children: [
-                Tooltip(
-                  message: 'Sort offers',
-                  child: TextButton.icon(
-                    onPressed: chooseOrder,
-                    icon: const Icon(Icons.sort_rounded, size: 19),
-                    label: txt(order.label, 12, FontWeight.w600),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
+            enabledBorder: border(
+              c.line,
+            ).copyWith(borderRadius: BorderRadius.circular(30)),
+            focusedBorder: border(
+              c.colors.primary,
+            ).copyWith(borderRadius: BorderRadius.circular(30)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            Divider(height: 1, color: c.line),
+            AnimatedAlign(
+              alignment: Alignment(section - 1.0, 1),
+              duration: motionTime(c, 240),
+              curve: Curves.easeOutCubic,
+              child: FractionallySizedBox(
+                widthFactor: 1 / 3,
+                child: Center(
+                  child: Container(
+                    height: 2.5,
+                    width: 76,
+                    color: c.colors.primary,
                   ),
                 ),
-                if (order != OfferSort.newest ||
-                    department.isNotEmpty ||
-                    stars > 0 ||
-                    cat.isNotEmpty ||
-                    query.isNotEmpty ||
-                    filter != 'all' ||
-                    onlySaved)
-                  TextButton(
-                    onPressed: () {
-                      search.clear();
-                      setState(() {
-                        query = '';
-                        cat = '';
-                        onlySaved = false;
-                        department = '';
-                        stars = 0;
-                        filter = 'all';
-                        order = OfferSort.newest;
-                      });
-                    },
-                    child: const Text('Reset'),
+              ),
+            ),
+            Row(
+              children: [
+                for (final (i, name) in [
+                  'For you',
+                  'All skills',
+                  'Saved',
+                ].indexed)
+                  Expanded(
+                    child: Semantics(
+                      selected: i == section,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 19),
+                          visualDensity: VisualDensity.standard,
+                        ),
+                        onPressed: () => setState(() {
+                          if (i == 2) {
+                            onlySaved = true;
+                          } else {
+                            onlySaved = false;
+                            forYou = i == 0;
+                            if (mutual) filter = 'all';
+                          }
+                        }),
+                        child: Tooltip(
+                          excludeFromSemantics: true,
+                          message: i == 2 ? 'Saved offers' : name,
+                          child: txt(
+                            name,
+                            15,
+                            i == section ? FontWeight.w700 : FontWeight.w500,
+                            i == section ? c.colors.onSurface : c.muted,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
           ],
         ),
+        if (highlight != null) ...[
+          const SizedBox(height: 28),
+          _FeaturedSwap(
+            highlight,
+            _swaps.byOffer[highlight['id']]!,
+            openMatches,
+          ),
+        ],
+        if (filtered ||
+            query.isNotEmpty ||
+            onlySaved ||
+            order != OfferSort.newest) ...[
+          gap,
+          Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (mutual)
+                pill(matchLabel, true, () => setState(() => filter = 'all')),
+              if (!mutual && filter != 'all')
+                pill(
+                  '${labels[filter]} ×',
+                  true,
+                  () => setState(() => filter = 'all'),
+                ),
+              if (cat.isNotEmpty)
+                pill('$cat ×', true, () => setState(() => cat = '')),
+              if (department.isNotEmpty)
+                pill(
+                  '$department ×',
+                  true,
+                  () => setState(() => department = ''),
+                ),
+              if (stars > 0)
+                pill('$stars ★ ×', true, () => setState(() => stars = 0)),
+              TextButton(onPressed: reset, child: const Text('Reset')),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          children: [
+            headline(
+              mutual
+                  ? (onlySaved ? 'Saved matches' : 'Mutual matches')
+                  : onlySaved
+                  ? 'Saved offers'
+                  : highlight != null
+                  ? 'More on campus'
+                  : filtered || query.isNotEmpty
+                  ? 'Matching skills'
+                  : 'Skills on campus',
+              narrow ? 22 : 25,
+            ),
+            Tooltip(
+              message: 'Sort offers',
+              child: TextButton.icon(
+                onPressed: chooseOrder,
+                icon: const Icon(Icons.sort_rounded, size: 18),
+                label: Text(order.label),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!mutual)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: openMatches,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: Text(matchLabel),
+            ),
+          ),
         if (mutual && offers.isEmpty)
           _noSwapMatches(c, _swaps)
         else if (offers.isEmpty)
           empty(
             'No offers here yet',
             onlySaved
-                ? 'Tap a heart to save an offer.'
+                ? 'Tap a bookmark to save an offer.'
                 : 'Try another category or clear your filters.',
           ),
         if (mutual && offers.isNotEmpty) ...[
@@ -523,95 +594,113 @@ class _ExploreState extends State<Explore> {
           ),
           gap,
         ],
-        for (final o in offers) ...[
-          if (mutual)
-            _SwapMatchCard(o, _swaps.byOffer[o['id']]!)
-          else
-            OfferCard(o, showTime: order == OfferSort.shortest),
-          const SizedBox(height: 8),
-        ],
-      ], top: 8),
+        if (mutual)
+          for (final o in items) ...[
+            _SwapMatchCard(o, _swaps.byOffer[o['id']]!),
+            gap,
+          ]
+        else
+          for (final (i, o) in items.indexed)
+            Material(
+              color: c.card,
+              clipBehavior: Clip.antiAlias,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(i == 0 ? 27 : 0),
+                bottom: Radius.circular(i == items.length - 1 ? 27 : 0),
+              ),
+              child: col([
+                if (i > 0) Divider(height: 1, color: c.line),
+                OfferCard(
+                  o,
+                  showTime: order == OfferSort.shortest,
+                  showStudent:
+                      section != 0 ||
+                      filtered ||
+                      query.isNotEmpty ||
+                      order != OfferSort.newest,
+                ),
+              ]),
+            ),
+      ], top: 18),
     );
   }
 }
 
+Widget _saveOffer(BuildContext c, RowData o) {
+  final saved = store.saved(o['id']);
+  return IconButton(
+    tooltip: saved ? 'Remove saved offer' : 'Save offer',
+    onPressed: () => act(c, 'save', {'id': o['id'], 'value': !saved}),
+    icon: Icon(
+      saved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
+      size: 22,
+    ),
+  );
+}
+
 class OfferCard extends StatelessWidget {
-  const OfferCard(this.o, {super.key, this.showTime = false});
+  const OfferCard(
+    this.o, {
+    super.key,
+    this.showTime = false,
+    this.showStudent = false,
+  });
   final bool showTime;
+  final bool showStudent;
   final RowData o;
   @override
   Widget build(BuildContext c) {
     final p = store.profile(o['owner']);
-    final saved = store.saved(o['id']);
     final count = store.reviews(p['id']).length;
-    return panel(
-      Row(
-        children: [
-          thumb(o),
-          const SizedBox(width: 13),
-          Expanded(
-            child: col([
-              Row(
-                children: [
-                  Expanded(child: txt(o['title'], 14.5, FontWeight.w600)),
-                  Semantics(
-                    button: true,
-                    label: saved ? 'Remove saved offer' : 'Save offer',
-                    child: InkWell(
-                      onTap: () =>
-                          act(c, 'save', {'id': o['id'], 'value': !saved}),
-                      child: Padding(
-                        padding: const EdgeInsets.all(5),
-                        child: saved
-                            ? const Icon(
-                                Icons.favorite,
-                                size: 17,
-                                color: orange,
-                              )
-                            : art('1_161_SaveHeart.svg', w: 16, h: 16),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              sub(
-                '${firstName(p)} ${p['name'].toString().trim().split(' ').last.characters.first}. · ${p['department'] == 'Visual Communication Design' ? 'VCD' : p['department']}, ${p['year']}',
-                11.5,
-              ),
-              Row(
-                children: [
-                  art('1_161_Star.svg', w: 12, h: 12),
-                  const SizedBox(width: 4),
-                  txt(
+    final details = [
+      if (!showStudent) p['name'] as String,
+      for (final m in o['modes']) m == 'paid' ? money(o['price']) : labels[m]!,
+      if (!showStudent && count > 0) '★ ${store.rating(p['id'])} ($count)',
+    ];
+    return InkWell(
+      onTap: () => go(c, OfferDetail(o['id'])),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+        child: Row(
+          children: [
+            _leadingPhoto(p, 44),
+            Expanded(
+              child: col([
+                title(o['title'], 16),
+                const SizedBox(height: 3),
+                if (showStudent) ...[
+                  sub("${p['name']} · ${p['department']}, ${p['year']}", 13),
+                  sub(
                     count == 0
                         ? 'New on campus'
-                        : '${store.rating(p['id'])}  ($count ${count == 1 ? 'review' : 'reviews'})',
-                    11.5,
-                    FontWeight.w500,
+                        : "★ ${store.rating(p['id'])} ($count ${count == 1 ? 'review' : 'reviews'})",
+                    13,
                   ),
+                  const SizedBox(height: 3),
                 ],
-              ),
-              const SizedBox(height: 5),
-              if (showTime && o['minutes'] != null) ...[
-                sub('Estimated time · ${duration(o['minutes'])}'),
-                const SizedBox(height: 5),
-              ],
-              methods(o),
-            ]),
-          ),
-        ],
+                sub(details.join(' · '), 13),
+                if (showTime && o['minutes'] != null)
+                  sub('Estimated time · ${duration(o['minutes'])}'),
+              ]),
+            ),
+            _saveOffer(c, o),
+          ],
+        ),
       ),
-      pad: 12,
-      tap: () => go(c, OfferDetail(o['id'])),
     );
   }
 }
 
 Widget thumb(RowData o, {double width = 72, double height = 88}) {
+  if (o['art'] == 'poster' || o['art'] == 'video') {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: illustration(o['art'] == 'poster' ? 'poster' : 'film', width),
+    );
+  }
   final file = switch (o['art']) {
-    'poster' => 'Poster',
     'math' => 'Math',
-    'video' => 'Video',
     _ => '',
   };
   if (file != '') {
@@ -640,9 +729,11 @@ Widget thumb(RowData o, {double width = 72, double height = 88}) {
           Icons.sports,
           Icons.palette_outlined,
           Icons.apps,
-        ][categories.indexOf(o['category'])],
+        ][categories.contains(o['category'])
+            ? categories.indexOf(o['category'])
+            : categories.length - 1],
         size: 30,
-        color: blue,
+        color: c.colors.primary,
       ),
     ),
   );

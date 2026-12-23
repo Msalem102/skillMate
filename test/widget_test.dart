@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skillmate/main.dart';
@@ -18,16 +19,110 @@ void main() {
     await tester.pumpWidget(const SkillMate());
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Learn any skill.'), findsOneWidget);
+    expect(find.text('Teach what you know.'), findsOneWidget);
     expect(find.text('Next'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
+    expect(find.text('Swap skills,'), findsOneWidget);
+    expect(find.text('grow together.'), findsOneWidget);
+    expect(find.text('I can teach guitar'), findsOneWidget);
+    expect(find.text('I can teach Spanish'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
     await tester.tap(find.text('Get Started'));
     await tester.pumpAndSettle();
     expect(find.text('Mohamed Salem'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
   });
+
+  testWidgets('skip logo, swipe between intros and return on a small screen', (
+    t,
+  ) async {
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    t.view.physicalSize = const Size(320, 568);
+    t.view.devicePixelRatio = 1;
+    await t.pumpWidget(const SkillMate());
+    await t.pump(const Duration(milliseconds: 950));
+    await t.tapAt(const Offset(160, 270));
+    await t.pump();
+    expect(find.text('SkillMate'), findsOneWidget);
+    await t.drag(find.byType(PageView), const Offset(-280, 0));
+    await t.pumpAndSettle();
+    expect(find.text('Get Started'), findsOneWidget);
+    await t.tap(find.text('Back'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Next'), findsOneWidget);
+    await t.tap(find.text('Skip'));
+    await t.pumpAndSettle();
+    expect(find.text('Elif Kaya'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion settles without an orbit or a launch delay', (
+    t,
+  ) async {
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    t.view.physicalSize = const Size(320, 568);
+    t.view.devicePixelRatio = 1;
+    bool? signIn;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: darkTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Welcome((value) => signIn = value),
+        ),
+      ),
+    );
+    expect(find.text('SkillMate'), findsOneWidget);
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+    await t.tap(find.text('Get Started'));
+    expect(signIn, isFalse);
+  });
+
+  testWidgets(
+    'confirmations stay on the original screen when navigating quickly',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      store.state = {
+        'me': 'student',
+        'profiles': [
+          {
+            'id': 'student',
+            'name': 'Test Student',
+            'department': 'Engineering',
+            'year': '2nd year',
+            'bio': '',
+            'completed': 0,
+          },
+        ],
+        'wallet': {'available': 90, 'held': 0},
+        'offers': [],
+      };
+      addTearDown(store.clearSession);
+      await tester.pumpWidget(const SkillMate());
+      await tester.pumpAndSettle();
+      for (final label in ['Profile', 'Offer']) {
+        toast(tester.element(find.byType(Home)), 'Saved changes');
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsOneWidget);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+      }
+      expect(find.byType(OfferForm), findsOneWidget);
+    },
+  );
 
   testWidgets('requests receive changes while the tab stays open', (
     tester,

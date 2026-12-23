@@ -13,6 +13,8 @@ const test = ui || process.argv.includes('--test')
 async function run(command,args,env) {
   const child=spawn(command,args,{stdio:'inherit',env})
   const [code,signal]=await once(child,'exit')
+  // Ctrl+C is the documented way to end the interactive local demo.
+  if (!test && signal==='SIGINT') return
   if (code!==0) throw new Error(args.join(' ')+' failed: '+(signal??code))
 }
 

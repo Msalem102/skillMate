@@ -32,6 +32,7 @@ Future<void> openSignup(
   WidgetTester tester, {
   bool returning = false,
   bool deliveryFails = false,
+  String? shortcut,
 }) async {
   late SupabaseClient client;
   await tester.runAsync(() async {
@@ -121,7 +122,14 @@ Future<void> openSignup(
   await tester.pumpWidget(const SkillMate());
   await tester.pump(const Duration(seconds: 2));
   await tester.pump(const Duration(milliseconds: 400));
-  await tester.tap(find.text('Skip'));
+  if (shortcut != null) {
+    await tester.tap(find.text(shortcut));
+  } else {
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Get Started'));
+  }
   await tester.pumpAndSettle();
 }
 
@@ -141,6 +149,14 @@ Future<void> credentials(WidgetTester tester) async {
 }
 
 void main() {
+  for (final label in ['Skip', 'I already have an account']) {
+    testWidgets('intro shortcut opens sign in with $label', (tester) async {
+      await openSignup(tester, shortcut: label);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'personal signup requires a valid email code before profile setup',
     (tester) async {

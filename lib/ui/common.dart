@@ -1,20 +1,79 @@
 part of '../main.dart';
 
-const navy = Color(0xff2c3a67),
-    orange = Color(0xffff6b3d),
-    blue = Color(0xff4d9fec),
-    green = Color(0xff22c58e),
-    paper = Color(0xfff1edea),
-    muted = Color(0xff68718a),
-    line = Color(0xffe4ded9),
-    mint = Color(0xffd3f4e6),
-    ice = Color(0xffdcebff),
-    peach = Color(0xffffe1d6);
+const ink = Color(0xff24231f),
+    orange = Color(0xffef803a),
+    green = Color(0xff568166),
+    paper = Color(0xfff9f7f2),
+    muted = Color(0xff6b6861),
+    line = Color(0xffe8e5de),
+    peach = Color(0xfffbecdb);
+
+Duration motionTime(BuildContext c, int milliseconds) =>
+    MediaQuery.disableAnimationsOf(c)
+    ? Duration.zero
+    : Duration(milliseconds: milliseconds);
+
+Text headline(String s, [double size = 34, TextAlign? align]) => Text(
+  s,
+  textAlign: align,
+  style: TextStyle(
+    fontFamily: 'Newsreader',
+    fontWeight: FontWeight.w500,
+    fontSize: size,
+    height: 1.14,
+    letterSpacing: -size * .038,
+  ),
+);
+
+Widget emblem(IconData icon, [double size = 48]) => Container(
+  width: size,
+  height: size,
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(
+      size * (icon == Icons.schedule_rounded ? .5 : .41),
+    ),
+    gradient: const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xffffb76f), orange, Color(0xffee582d)],
+    ),
+    boxShadow: const [
+      BoxShadow(blurRadius: 12, offset: Offset(0, 4), color: Color(0x24b34816)),
+    ],
+  ),
+  child: Icon(icon, color: Colors.white, size: size * .56),
+);
+
+Widget illustration(String asset, double size) => Image.asset(
+  'assets/illustrations/$asset.webp',
+  width: size,
+  height: size,
+  fit: BoxFit.contain,
+  excludeFromSemantics: true,
+);
+
+Widget offerButton(BuildContext c) => FilledButton.icon(
+  onPressed: () => go(c, const OfferForm()),
+  style: FilledButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    visualDensity: VisualDensity.standard,
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+  ),
+  icon: const Icon(Icons.add_circle, size: 21),
+  label: txt('Offer', 15, FontWeight.w600),
+);
+
 const gap = SizedBox(height: 12),
     space = SizedBox(height: 22),
     hgap = SizedBox(width: 10);
 TextStyle style(double size, {Color? c, FontWeight w = FontWeight.w400}) =>
-    TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.36);
+    TextStyle(
+      fontSize: size,
+      fontWeight: w,
+      color: c,
+      height: 1.33,
+      letterSpacing: -size * .016,
+    );
 Text txt(
   String s, [
   double size = 14,
@@ -28,7 +87,7 @@ Text title(String s, [double size = 17]) => txt(s, size, FontWeight.w700);
 Widget sub(String s, [double size = 12]) =>
     Builder(builder: (c) => txt(s, size, FontWeight.w400, c.muted));
 OutlineInputBorder border(Color c) => OutlineInputBorder(
-  borderRadius: BorderRadius.circular(16),
+  borderRadius: BorderRadius.circular(18),
   borderSide: BorderSide(color: c),
 );
 Widget art(String file, {double? w, double? h, Color? color}) {
@@ -53,18 +112,20 @@ Widget panel(
   Widget child, {
   Color? color,
   double pad = 16,
-  double radius = 20,
+  double radius = 27,
   VoidCallback? tap,
   Color? outline,
 }) => Builder(
   builder: (c) => Material(
     color: color ?? c.card,
+    elevation: color == null && pad >= 12 ? 2 : 0,
+    shadowColor: const Color(0x1844341c),
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: outline == null
           ? BorderSide.none
-          : BorderSide(color: outline, width: 1.5),
+          : BorderSide(color: outline, width: 1.3),
     ),
     child: InkWell(
       onTap: tap,
@@ -79,8 +140,11 @@ Widget col(List<Widget> children, {bool center = false}) => Column(
       : CrossAxisAlignment.stretch,
   children: children,
 );
-Widget scroll(List<Widget> children, {double top = 16}) =>
-    ListView(padding: EdgeInsets.fromLTRB(20, top, 20, 30), children: children);
+Widget scroll(List<Widget> children, {double top = 16}) => ListView(
+  physics: const AlwaysScrollableScrollPhysics(),
+  padding: EdgeInsets.fromLTRB(20, top, 20, 30),
+  children: children,
+);
 Widget button(String text, VoidCallback? onTap, {bool outline = false}) =>
     Builder(
       builder: (c) {
@@ -95,16 +159,14 @@ Widget button(String text, VoidCallback? onTap, {bool outline = false}) =>
               backgroundColor: onTap == null
                   ? c.line
                   : outline
-                  ? Colors.transparent
+                  ? c.cool
                   : color,
               foregroundColor: outline ? color : c.colors.onPrimary,
-              side: outline
-                  ? BorderSide(color: color, width: 1.6)
-                  : BorderSide.none,
+              side: BorderSide.none,
               textStyle: style(
                 15,
                 w: FontWeight.w600,
-              ).copyWith(fontFamily: 'Poppins'),
+              ).copyWith(fontFamily: 'DM Sans'),
             ),
             child: Text(text, textAlign: TextAlign.center),
           ),
@@ -126,9 +188,9 @@ Widget pill(String label, bool active, VoidCallback onTap) => Builder(
         ),
       ),
       color: active ? c.colors.primary : c.card,
-      outline: active ? null : c.line,
+      outline: null,
       radius: 24,
-      pad: 8,
+      pad: 11,
       tap: onTap,
     ),
   ),
@@ -144,7 +206,7 @@ Widget field(
   controller: ctrl,
   maxLines: lines,
   maxLength: limit,
-  style: style(14),
+  style: style(15),
   onChanged: changed,
   textCapitalization: number
       ? TextCapitalization.none
@@ -163,79 +225,73 @@ Widget labelled(String caption, Widget child) => Padding(
 AppBar bar(String s, {List<Widget>? actions}) => AppBar(
   title: Text(s),
   actions: actions,
-  leading: Builder(
-    builder: (c) => IconButton(
-      tooltip: 'Back',
-      onPressed: () => Navigator.maybePop(c),
-      icon: art(
-        '1_281_BackButton.svg',
-        w: 12,
-        h: 20,
-        color: c.colors.onSurface,
+  leadingWidth: 64,
+  leading: Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: Center(
+      child: Builder(
+        builder: (c) => IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.maybePop(c),
+          style: IconButton.styleFrom(
+            backgroundColor: c.card,
+            minimumSize: const Size.square(44),
+          ),
+          icon: const Icon(Icons.arrow_back_rounded, size: 21),
+        ),
       ),
     ),
   ),
 );
-Widget avatar(RowData p, [double size = 42]) {
-  final fallback = _initials(p, size);
+// No placeholder or reserved gap for students who haven't shared a picture.
+Widget avatar(
+  RowData p, {
+  double size = 42,
+  EdgeInsets padding = EdgeInsets.zero,
+  Widget fallback = const SizedBox.shrink(),
+}) {
   final id = p['photo_id'] as String?;
   if (id == null) return fallback;
   return FutureBuilder<Uint8List?>(
     key: ValueKey(id),
     future: store.profilePhoto(id),
     builder: (_, snapshot) => snapshot.hasData
-        ? _photoCircle(snapshot.data!, size, fallback)
+        ? _photoCircle(
+            snapshot.data!,
+            size,
+            padding: padding,
+            fallback: fallback,
+          )
         : fallback,
   );
 }
 
-Widget _photoCircle(Uint8List bytes, double size, Widget fallback) => ClipOval(
-  child: Image.memory(
-    bytes,
-    width: size,
-    height: size,
-    fit: BoxFit.cover,
-    semanticLabel: 'Profile picture',
-    errorBuilder: (_, _, _) => fallback,
-  ),
+Widget _photoCircle(
+  Uint8List bytes,
+  double size, {
+  EdgeInsets padding = EdgeInsets.zero,
+  Widget fallback = const SizedBox.shrink(),
+}) => Image.memory(
+  bytes,
+  width: size,
+  height: size,
+  fit: BoxFit.cover,
+  semanticLabel: 'Profile picture',
+  frameBuilder: (_, image, frame, _) => frame == null
+      ? fallback
+      : Padding(
+          padding: padding,
+          child: ClipOval(child: image),
+        ),
+  errorBuilder: (_, _, _) => fallback,
 );
 
-Widget _initials(RowData p, double size) {
-  final letters = (p['name'] as String? ?? '')
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((word) => word.isNotEmpty)
-      .take(2)
-      .map((e) => e.characters.first)
-      .join()
-      .toUpperCase();
-  return CircleAvatar(
-    radius: size / 2,
-    backgroundColor: [
-      blue,
-      orange,
-      navy,
-      green,
-      Color(0xff7866c6),
-      Color(0xffcf5575),
-    ][p['color'] as int? ?? 0],
-    child: letters.isEmpty
-        ? Icon(Icons.person_outline, size: size * .55, color: Colors.white)
-        : txt(letters, size * .38, FontWeight.w600, Colors.white),
-  );
-}
+Widget _leadingPhoto(RowData p, double size) =>
+    avatar(p, size: size, padding: const EdgeInsets.only(right: 10));
 
 Widget badge(String mode, [int price = 0]) => Builder(
   builder: (c) {
-    final (bg, fg) = switch (mode) {
-      'swap' => (c.success, c.colors.onTertiaryContainer),
-      'paid' => (c.warm, c.warningText),
-      'hours' =>
-        c.dark
-            ? (const Color(0xff3e3059), const Color(0xffdbc1ff))
-            : (const Color(0xffeee5ff), const Color(0xff614499)),
-      _ => (c.cool, c.colors.onSecondaryContainer),
-    };
+    final bg = c.cool, fg = c.colors.onSurface;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -276,8 +332,12 @@ Widget methods(RowData o) => Wrap(
   runSpacing: 4,
   children: [for (final m in (o['modes'] as List)) badge(m, o['price'])],
 );
-Future<T?> go<T>(BuildContext c, Widget page) =>
-    Navigator.of(c).push<T>(MaterialPageRoute(builder: (_) => page));
+Future<T?> go<T>(BuildContext c, Widget page) {
+  // A floating confirmation must not follow students onto another form.
+  ScaffoldMessenger.of(c).removeCurrentSnackBar();
+  return Navigator.of(c).push<T>(MaterialPageRoute(builder: (_) => page));
+}
+
 void toast(BuildContext c, String message) {
   if (!c.mounted) return;
   ScaffoldMessenger.of(c)

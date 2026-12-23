@@ -62,7 +62,57 @@ void main() {
     );
   });
 
-  testWidgets('missing and unavailable pictures fall back to initials', (
+  testWidgets(
+    'a seeded student with no photo has no portrait or reserved space',
+    (t) async {
+      final demo = {
+        ...student,
+        'id': '00000000-0000-4000-8000-000000000001',
+        'name': 'Mohamed Salem',
+        'photo_id': null,
+      };
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                avatar(demo, padding: const EdgeInsets.only(right: 10)),
+                const Text('Mohamed Salem'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Image), findsNothing);
+      expect(t.getTopLeft(find.text('Mohamed Salem')).dx, 0);
+    },
+  );
+
+  testWidgets('a saved picture is fetched and used in the profile editor', (
+    t,
+  ) async {
+    store.state = {
+      'me': 'a',
+      'profiles': [student],
+    };
+    await http.runWithClient(
+      () async {
+        await t.pumpWidget(const MaterialApp(home: ProfileForm(edit: true)));
+        await t.pump();
+        expect(find.text('Change photo'), findsOneWidget);
+        final image = t.widget<Image>(find.byType(Image));
+        expect((image.image as MemoryImage).bytes, base64Decode(png));
+      },
+      () => MockClient((request) async {
+        final body = jsonDecode(request.body);
+        expect(body['action'], 'profile_photo');
+        expect(body['payload']['id'], 'one');
+        return http.Response(jsonEncode({'data': png}), 200);
+      }),
+    );
+  });
+
+  testWidgets('missing and unavailable pictures leave no placeholder', (
     t,
   ) async {
     await http.runWithClient(() async {
@@ -79,19 +129,22 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('EK'), findsNWidgets(2));
+      expect(find.text('EK'), findsNothing);
+      expect(find.byType(Image), findsNothing);
       expect(t.takeException(), isNull);
     }, () => MockClient((_) async => http.Response('{"data":"%"}', 200)));
   });
 
-  testWidgets('a new profile can preview initials before uploading', (t) async {
+  testWidgets('new profiles can add a photo without generated initials', (
+    t,
+  ) async {
     await t.pumpWidget(const MaterialApp(home: ProfileForm()));
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    expect(find.byIcon(Icons.person_outline), findsNothing);
     expect(find.text('Add photo'), findsOneWidget);
     expect(find.text('Remove'), findsNothing);
     await t.enterText(find.byType(TextField).first, '  Elif  Kaya ');
     await t.pump();
-    expect(find.text('EK'), findsOneWidget);
+    expect(find.text('EK'), findsNothing);
   });
 
   testWidgets('removal waits for save and sends the photo ID that was edited', (
@@ -112,7 +165,7 @@ void main() {
         await t.tap(find.text('Remove'));
         await t.pumpAndSettle();
         expect(find.text('Add photo'), findsOneWidget);
-        expect(find.text('EK'), findsOneWidget);
+        expect(find.text('EK'), findsNothing);
         expect(writes, isEmpty);
         expect(store.profile('a')['photo_id'], 'one');
         await t.ensureVisible(find.text('Save profile'));

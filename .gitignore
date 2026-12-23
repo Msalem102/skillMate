@@ -53,6 +53,7 @@ server/.local/
 .env*
 *.log
 
-# Local development and learning journals
+# Local development notes and learning journals
 /JOURNAL.md
 /docs/learning-journal.md
+/docs/backend-priority-queue.md

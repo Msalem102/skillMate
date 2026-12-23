@@ -87,7 +87,7 @@ class Requests extends StatefulWidget {
 }
 
 class _RequestsState extends State<Requests> {
-  bool closed = false;
+  int section = 0;
   @override
   Widget build(BuildContext c) {
     final all = store.rows('deals');
@@ -95,50 +95,80 @@ class _RequestsState extends State<Requests> {
         .where((d) => ['pending', 'active'].contains(d['status']))
         .toList();
     final done = all.where((d) => !active.contains(d)).toList();
-    final items = closed ? done : active;
+    final closed = section == 2;
+    final waiting = active
+        .where((d) => actionFor(d, store.me) != null)
+        .toList();
+    final items = closed
+        ? done
+        : section == 1
+        ? waiting
+        : active;
     Widget card(RowData d) {
       final p = store.peer(d), t = d['terms'];
+      final first = items.isNotEmpty && items.first == d;
       return Padding(
-        padding: const EdgeInsets.only(bottom: 9),
+        padding: const EdgeInsets.only(bottom: 10),
         child: panel(
           col([
-            Row(
-              children: [
-                avatar(p, 36),
-                hgap,
-                Expanded(
-                  child: col([
-                    txt(p['name'], 14, FontWeight.w600),
-                    sub(t['title']),
-                  ]),
-                ),
-                art('1_2076_Chevron.svg', h: 14),
-              ],
-            ),
-            if (d['offer_notice'] != null) ...[gap, OfferNotice(d)],
-            gap,
-            Row(
-              children: [
-                badge(t['mode']),
-                hgap,
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
+            if (first) ...[
+              Row(
+                children: [
+                  Expanded(
                     child: txt(
                       status(d),
-                      12,
+                      14,
                       FontWeight.w600,
-                      d['status'] == 'completed'
-                          ? blue
-                          : d['status'] == 'active'
-                          ? c.colors.onTertiaryContainer
-                          : c.warningText,
+                      actionFor(d, store.me) != null
+                          ? c.warningText
+                          : c.colors.onTertiaryContainer,
                     ),
                   ),
+                  for (final student in [store.profile(store.me), p])
+                    avatar(
+                      student,
+                      size: 36,
+                      padding: const EdgeInsets.only(left: 5),
+                    ),
+                ],
+              ),
+              gap,
+              headline(t['title'], 29),
+              gap,
+              txt("${p['name']} · ${labels[t['mode']]}", 15),
+              space,
+              panel(
+                Row(
+                  children: [
+                    Expanded(
+                      child: title(closed ? 'View outcome' : 'Review deal', 14),
+                    ),
+                    const Icon(Icons.arrow_forward_rounded, size: 18),
+                  ],
                 ),
-              ],
-            ),
+                pad: 12,
+                color: c.cool,
+              ),
+            ] else
+              Row(
+                children: [
+                  _leadingPhoto(p, 44),
+                  Expanded(
+                    child: col([
+                      title(t['title'], 16),
+                      sub(
+                        "${firstName(p)} · ${labels[t['mode']]} · ${status(d)}",
+                        13,
+                      ),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 18),
+                ],
+              ),
+            if (d['offer_notice'] != null) ...[gap, OfferNotice(d)],
           ]),
+          pad: first ? 20 : 15,
+          radius: first ? 38 : 25,
           tap: () => go(c, DealPage(d['id'])),
         ),
       );
@@ -151,61 +181,74 @@ class _RequestsState extends State<Requests> {
           alignment: MainAxisAlignment.spaceBetween,
           overflowAlignment: OverflowBarAlignment.start,
           children: [
-            title('My requests', 23),
+            headline('Requests', 36),
             TextButton.icon(
+              style: TextButton.styleFrom(
+                backgroundColor: c.card,
+                minimumSize: const Size(0, 44),
+              ),
               onPressed: () => go(c, const ActionInbox()),
               icon: const Icon(Icons.inbox_outlined, size: 19),
               label: Text('Inbox (${store.pendingActions.length})'),
             ),
           ],
         ),
-        sub('Everything you asked for or offered', 13),
-        space,
+        gap,
         panel(
           Row(
             children: [
-              for (final b in [false, true])
+              for (final (i, list, label) in [
+                (0, active, 'Active'),
+                (1, waiting, 'Your turn'),
+                (2, done, 'Done'),
+              ])
                 Expanded(
-                  child: panel(
-                    Center(
-                      child: Badge(
-                        isLabelVisible: (b ? done : active).any(
-                          (d) => d['offer_notice'] != null,
-                        ),
-                        backgroundColor: orange,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: txt(
-                            b
-                                ? 'Done (${done.length})'
-                                : 'Active (${active.length})',
-                            13,
-                            FontWeight.w600,
-                            b == closed
-                                ? c.colors.onPrimary
-                                : c.colors.onSurface,
+                  child: Semantics(
+                    selected: section == i,
+                    child: panel(
+                      Center(
+                        child: Badge(
+                          isLabelVisible: list.any(
+                            (d) => d['offer_notice'] != null,
+                          ),
+                          backgroundColor: orange,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: txt(
+                              '$label (${list.length})',
+                              13,
+                              i == section ? FontWeight.w700 : FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
+                      color: section == i ? c.card : c.cool,
+                      pad: 12,
+                      tap: () => setState(() => section = i),
                     ),
-                    tap: () => setState(() => closed = b),
-                    color: b == closed ? c.colors.primary : c.card,
-                    pad: 9,
                   ),
                 ),
             ],
           ),
           pad: 4,
-          radius: 26,
+          radius: 30,
+          color: c.cool,
         ),
         space,
         if (items.isEmpty)
           empty(
-            closed ? 'No finished deals' : 'No active requests',
+            closed
+                ? 'No finished deals'
+                : section == 1
+                ? 'Nothing waiting for you'
+                : 'No active requests',
             'Find a skill in Explore to start a request.',
           ),
-        ...items.map(card),
-        if (!closed && done.any(canReview)) ...[
+        for (final (i, d) in items.indexed) ...[
+          if (i == 1) ...[gap, headline('Other deals', 24), gap],
+          card(d),
+        ],
+        if (section == 0 && done.any(canReview)) ...[
           gap,
           title('Recently finished', 15),
           gap,
@@ -233,54 +276,65 @@ class Summary extends StatelessWidget {
     final fair =
         (t['effort'] - t['minutes']).abs() <=
         math.max(t['effort'], t['minutes']) * .25;
-    Widget side(bool work) => Expanded(
-      child: panel(
-        col([
+    Widget side(bool work) {
+      final label = work ? t['title'] as String : give as String;
+      final art = label.toLowerCase();
+      return Expanded(
+        child: col([
+          if (swap) ...[
+            if (art.contains('poster'))
+              illustration('poster', 70)
+            else if (art.contains('video'))
+              illustration('film', 70)
+            else
+              Icon(Icons.auto_awesome_outlined, size: 40, color: c.muted),
+            gap,
+          ],
           sub(
             (work == helper ? 'You' : name) +
                 (work || t['mode'] != 'free'
                     ? (work == helper ? ' give' : ' gives')
                     : (work == helper ? ' receive' : ' receives')),
+            13,
           ),
-          gap,
-          title(work ? t['title'] : give, 14),
-          if (work || swap) sub(duration(work ? t['minutes'] : t['effort'])),
-        ]),
-        pad: 12,
-        color: work ? c.warm : c.success,
-        radius: 14,
-      ),
-    );
+          const SizedBox(height: 4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: style(15, w: FontWeight.w700),
+          ),
+          if (work || swap)
+            sub(duration(work ? t['minutes'] : t['effort']), 13),
+        ], center: true),
+      );
+    }
+
     return col([
+      headline('Deal with $name', 31, TextAlign.center),
+      Center(child: sub(labels[t['mode']]!, 14)),
+      gap,
       panel(
         col([
           Row(
             children: [
-              Expanded(child: title('Deal with $name', 15)),
-              badge(t['mode']),
-            ],
-          ),
-          gap,
-          Row(
-            children: [
               side(helper),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: art('1_427_ExchangeSymbol.svg', w: 30, h: 30),
-              ),
+              emblem(Icons.swap_horiz_rounded, 33),
               side(!helper),
             ],
           ),
           if (swap) ...[
             gap,
-            title('Fair-swap check', 13),
-            sub(
-              fair
-                  ? 'Similar effort'
-                  : 'Different time estimates. Agree only if it feels fair.',
+            Center(child: title('Fair-swap check', 13)),
+            Center(
+              child: sub(
+                fair
+                    ? 'Similar effort'
+                    : 'Different time estimates. Agree only if it feels fair.',
+              ),
             ),
             gap,
             LinearProgressIndicator(
+              borderRadius: BorderRadius.circular(6),
               value:
                   math.min(t['effort'], t['minutes']) /
                   math.max(t['effort'], t['minutes']),
@@ -303,26 +357,34 @@ class Summary extends StatelessWidget {
         ]),
       ),
       space,
-      title("What you're both agreeing to", 15),
-      gap,
-      for (final (k, v) in [
-        ('Task', t['description']),
-        ('Deadline', deadlineLabel(t)),
-        ('Where', t['place']),
-      ]) ...[
-        panel(
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 82, child: sub(k, 13)),
-              Expanded(child: txt(v, 13, FontWeight.w500)),
-            ],
-          ),
-          pad: 14,
-          radius: 12,
-        ),
-        const SizedBox(height: 6),
-      ],
+      panel(
+        col([
+          sub('Task', 13),
+          const SizedBox(height: 5),
+          txt(t['description'], 15),
+          gap,
+          Divider(color: c.line),
+          for (final (key, value) in [
+            ('Deadline', deadlineLabel(t)),
+            ('Where', t['place']),
+          ]) ...[
+            gap,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 76, child: sub(key, 13)),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: style(14, w: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ]),
+      ),
     ]);
   }
 }
@@ -572,12 +634,24 @@ class _ReviewState extends State<Review> with Inputs {
   Widget reviewForm(BuildContext c) => Scaffold(
     appBar: bar('Deal completed'),
     body: scroll([
-      Center(child: art('1_498_SuccessIcon.svg', w: 92, h: 92)),
+      Center(
+        child: Stack(
+          alignment: Alignment.bottomRight,
+          children: [
+            avatar(store.peer(widget.d), size: 82),
+            emblem(
+              Icons.check,
+              store.peer(widget.d)['photo_id'] == null ? 60 : 30,
+            ),
+          ],
+        ),
+      ),
       space,
       Center(
-        child: title(
+        child: headline(
           'How was working with ${firstName(store.peer(widget.d))}?',
-          19,
+          31,
+          TextAlign.center,
         ),
       ),
       gap,
@@ -590,10 +664,10 @@ class _ReviewState extends State<Review> with Inputs {
             IconButton(
               tooltip: '$i stars',
               onPressed: () => setState(() => score = i),
-              icon: art(
-                i <= score ? '1_498_Star.svg' : '1_498_Star1.svg',
-                w: 32,
-                h: 32,
+              icon: Icon(
+                i <= score ? Icons.star_rounded : Icons.star_outline_rounded,
+                color: i <= score ? orange : c.muted,
+                size: 32,
               ),
             ),
         ],

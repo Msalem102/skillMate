@@ -91,7 +91,7 @@ class Campus extends ChangeNotifier {
       if (session.value != started) return null;
       if (result['data'] is String) return base64Decode(result['data']);
     } catch (_) {
-      // A missing or temporarily unavailable picture should show initials.
+      // A missing or temporarily unavailable picture leaves the name visible.
     }
     if (session.value == started) _photos.remove(id);
     return null;

@@ -17,6 +17,9 @@ export async function withDatabase({root, test, initdbFlags=[], port}, work) {
   fs.mkdirSync(root, {recursive:true, mode:0o700})
   const dir = test ? fs.mkdtempSync(path.join(root,'test-')) : root
   let db, reservation, started=false, stage='preparation'
+  let interrupted=false
+  const interrupt=()=>{interrupted=true}
+  if (!test) process.once('SIGINT',interrupt)
   try {
     const file = path.join(dir,'password')
     if (!fs.existsSync(file)) fs.writeFileSync(file,randomBytes(24).toString('hex'),{mode:0o600})
@@ -29,11 +32,13 @@ export async function withDatabase({root, test, initdbFlags=[], port}, work) {
     port ??= 55538
     db = new EmbeddedPostgres({
       databaseDir,port,user:'postgres',password,authMethod:'scram-sha-256',persistent:true,
-      initdbFlags:['--encoding=UTF8','--locale=C',...initdbFlags],
+      // embedded-postgres sets --lc-messages=en_US.UTF-8 separately. Minimal
+      // Linux installs may only have C, even when --locale=C is supplied.
+      initdbFlags:['--encoding=UTF8','--locale=C','--lc-messages=C',...initdbFlags],
       postgresFlags:['-h','127.0.0.1','-k',''],
       onLog:msg=>{
-        // The demo outage check deliberately stops PostgreSQL with a client connected.
-        if (test && /FATAL: +terminating connection due to administrator command/.test(msg)) return
+        // The outage check and Ctrl+C deliberately close connected clients.
+        if ((test || interrupted) && /FATAL: +terminating connection due to administrator command/.test(msg)) return
         if (/fatal/i.test(msg)) console.error(msg)
       }
     })
@@ -59,6 +64,7 @@ export async function withDatabase({root, test, initdbFlags=[], port}, work) {
     if (started) throw error
     throw new Error('PostgreSQL '+stage+' failed', {cause:error})
   } finally {
+    if (!test) process.off('SIGINT',interrupt)
     reservation?.close()
     // start() rejects on process close. stop() waits for a future exit event.
     if (started) await db.stop()

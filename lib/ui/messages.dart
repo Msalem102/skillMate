@@ -19,7 +19,7 @@ class _MessagesState extends State<Messages> {
       return words.toLowerCase().contains(query.toLowerCase());
     }).toList();
     return scroll([
-      title('Messages', 23),
+      headline('Messages', 36),
       space,
       TextField(
         onChanged: (v) => setState(() => query = v),
@@ -31,48 +31,70 @@ class _MessagesState extends State<Messages> {
       space,
       if (deals.isEmpty)
         empty('No conversations', 'A chat opens with each request.'),
-      for (final d in deals) ...[
-        Builder(
-          builder: (c) {
-            final p = store.peer(d), ms = store.thread(d['id']);
-            final unread = store.unreadCount(d, ms);
-            return panel(
-              Row(
-                children: [
-                  avatar(p, 40),
-                  hgap,
-                  Expanded(
-                    child: col([
-                      Row(
+      if (deals.isNotEmpty)
+        panel(
+          col([
+            for (final d in deals) ...[
+              if (d != deals.first) Divider(height: 1, color: c.line),
+              Builder(
+                builder: (c) {
+                  final p = store.peer(d), ms = store.thread(d['id']);
+                  final unread = store.unreadCount(d, ms);
+                  return InkWell(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 16,
+                        horizontal: 14,
+                      ),
+                      child: Row(
                         children: [
-                          Expanded(child: title(p['name'], 14)),
-                          sub(dateLabel(d['updated']), 10),
+                          _leadingPhoto(p, 47),
+                          Expanded(
+                            child: col([
+                              Row(
+                                children: [
+                                  Expanded(child: title(p['name'], 16)),
+                                  sub(dateLabel(d['updated']), 10),
+                                ],
+                              ),
+                              sub(d['terms']['title'], 13),
+                              if (ms.isNotEmpty)
+                                Text(
+                                  ms.last['body'],
+                                  style: style(
+                                    14,
+                                    c: unread > 0
+                                        ? c.colors.onSurface
+                                        : c.muted,
+                                    w: unread > 0
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ]),
+                          ),
+                          if (unread > 0)
+                            Badge(
+                              backgroundColor: orange,
+                              label: Text('$unread'),
+                            ),
                         ],
                       ),
-                      sub(d['terms']['title'], 11),
-                      if (ms.isNotEmpty)
-                        Text(
-                          ms.last['body'],
-                          style: style(12, c: c.muted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ]),
-                  ),
-                  if (unread > 0)
-                    Badge(backgroundColor: orange, label: Text('$unread')),
-                ],
+                    ),
+                    onTap: () => go(c, Chat(d['id'])),
+                  );
+                },
               ),
-              tap: () => go(c, Chat(d['id'])),
-            );
-          },
+            ],
+          ]),
+          pad: 0,
         ),
-        const SizedBox(height: 8),
-      ],
       gap,
       panel(
         txt(
-          'Tip: agree on the deal inside the chat so you can both see what was promised.',
+          'Tap the deal at the top of a chat to review the terms together.',
           13,
         ),
         color: c.cool,
@@ -175,7 +197,26 @@ class _ChatState extends State<Chat> with Inputs {
         .firstOrNull;
     if (unread != null) markRead(unread['id']);
     return Scaffold(
-      appBar: bar(p['name']),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            _leadingPhoto(p, 38),
+            Expanded(
+              child: col([
+                title(p['name'], 16),
+                if ((p['department'] as String?)?.isNotEmpty == true)
+                  Text(
+                    p['department'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style(12, c: c.muted),
+                  ),
+              ]),
+            ),
+          ],
+        ),
+        actions: [reportAction(c, p)],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -196,7 +237,6 @@ class _ChatState extends State<Chat> with Inputs {
                   ],
                 ),
                 pad: 12,
-                outline: green,
                 tap: () => widget.fromDeal
                     ? Navigator.pop(c)
                     : go(c, DealPage(widget.id, fromChat: true)),
@@ -240,8 +280,10 @@ class _ChatState extends State<Chat> with Inputs {
                                 SelectableText(
                                   m['body'],
                                   style: style(
-                                    13,
-                                    c: own ? Colors.white : c.colors.onSurface,
+                                    15,
+                                    c: own
+                                        ? c.colors.onPrimary
+                                        : c.colors.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -249,10 +291,14 @@ class _ChatState extends State<Chat> with Inputs {
                                   dateLabel(m['created']),
                                   10,
                                   FontWeight.w400,
-                                  own ? ice : c.muted,
+                                  own
+                                      ? c.colors.onPrimary.withValues(
+                                          alpha: .78,
+                                        )
+                                      : c.muted,
                                 ),
                               ]),
-                              color: own ? navy : c.card,
+                              color: own ? c.colors.primary : c.card,
                               pad: 13,
                             ),
                           ),
@@ -269,8 +315,12 @@ class _ChatState extends State<Chat> with Inputs {
               )
             else if (d['status'] != 'cancelled')
               Container(
-                color: c.card,
-                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                padding: const EdgeInsets.fromLTRB(5, 4, 4, 4),
                 child: Row(
                   children: [
                     Expanded(
@@ -282,32 +332,18 @@ class _ChatState extends State<Chat> with Inputs {
                         decoration: InputDecoration(
                           counterText: '',
                           hintText: 'Write a message…',
-                          filled: true,
-                          fillColor: c.colors.surface,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                         ),
                       ),
                     ),
                     hgap,
-                    IconButton(
+                    IconButton.filled(
                       tooltip: 'Send message',
                       onPressed: send,
-                      icon: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          art(
-                            '1_1964_SendButton.svg',
-                            w: 44,
-                            h: 44,
-                            color: c.colors.primary,
-                          ),
-                          art(
-                            '1_1964_SendIcon.svg',
-                            w: 19,
-                            h: 19,
-                            color: c.colors.onPrimary,
-                          ),
-                        ],
-                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded),
                     ),
                   ],
                 ),

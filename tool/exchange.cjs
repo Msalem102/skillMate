@@ -11,56 +11,76 @@ const assert = require('node:assert/strict');
   await p.goto(url);return p;
  };
  const click=async(p,x,y)=>{await p.mouse.click(x,y);await p.waitForTimeout(500)};
- const save=async(p,name)=>p.screenshot({path:'../build/'+name+'.png'});
+ // Flutter exposes its accessibility tree after the browser opts in.
+ const hit=async(p,name,role='button',attempt=0)=>{
+  assert.ok(attempt < 3,'Cannot scroll to '+name);
+  const target=p.getByRole(role,{name,exact:typeof name==='string'}).first();
+  const box=await target.boundingBox({timeout:3500});
+  assert.ok(box,'Missing '+name);
+  const y=box.y+box.height/2;
+  if(y>p.viewportSize().height-8){
+   await p.mouse.move(170,510);
+   await p.mouse.wheel(0,y-480);
+   await p.waitForTimeout(600);
+   return hit(p,name,role,attempt+1);
+  }
+  await click(p,box.x+box.width/2,y);
+ };
+ const save=async(p,name)=>{
+  await p.mouse.move(1,450);
+  await p.waitForTimeout(250);
+  return p.screenshot({path:'../build/'+name+'.png'});
+ };
  const state=async student=>(await fetch(url+'rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({student,action:'state',payload:{}})})).json();
  try{
  const [a,b]=await Promise.all([page('Europe/Istanbul'),page('UTC')]);
  await a.waitForTimeout(3800);
- for(const [p,y] of [[a,245],[b,336]]){await click(p,350,24);await click(p,177,y);await click(p,114,804);await click(p,140,210)}
+ await Promise.all([[a,245],[b,336]].map(async ([p,y])=>{
+  await click(p,344,34);await click(p,177,y);
+  await p.locator('flt-semantics-placeholder').first().evaluate(el=>el.click());
+  await hit(p,'Requests');await click(p,140,210);
+ }));
  await save(a,'pending');
- await click(a,160,688);await save(a,'approved');
+ await hit(a,'I agree to this deal');await save(a,'approved');
  assert.equal((await state(1)).deals[0].status,'active');
  await a.waitForTimeout(4200);
  await save(b,'helper');
- await click(a,165,690);await save(a,'confirm');
- await click(a,205,471);
+ await hit(a,'Confirm completion');await save(a,'confirm');
+ await hit(a,'Confirm the work is complete');
  assert.equal((await state(1)).deals[0].finished.length,1);
- await click(b,165,690);await click(b,205,471);
+ await hit(b,'Confirm completion');await hit(b,'Confirm the work is complete');
  await save(b,'complete');
  assert.equal((await state(1)).deals[0].status,'completed');
  assert.equal((await state(1)).wallet.available,90);
- await click(b,175,590);await save(b,'review');
- await click(b,294,288);await click(b,180,640);
+ await hit(b,'Leave a review');await save(b,'review');
+ await hit(b,'5 stars');await hit(b,'Post review');
  assert.equal((await state(1)).reviews[0].score,5);
- await click(a,364,27);await save(a,'chat');
- await click(a,100,802);await a.keyboard.type('Great work, thank you!');
- await click(a,353,805);await save(a,'sent');
+ await hit(a,'Message');await save(a,'chat');
+ await hit(a,/Write a message/,'textbox');await a.keyboard.type('Great work, thank you!');
+ await hit(a,'Send message');await save(a,'sent');
  assert.equal((await state(2)).messages.at(-1).body,'Great work, thank you!');
  await a.setViewportSize({width:320,height:680});
- await click(a,28,30);await click(a,28,30);await click(a,29,640);
+ await hit(a,/^Back\b/);await hit(a,/^Back\b/);await hit(a,'Explore');
  await save(a,'narrow');
  await a.setViewportSize({width:390,height:844});
  await a.waitForTimeout(300);
- await click(a,75,422);await save(a,'detail');
- await click(a,260,790);await save(a,'proposal');
- await click(a,99,235);await a.keyboard.type('Design a photography club flyer');
- await click(a,126,505);await save(a,'terms');
+ await hit(a,'View swap');await save(a,'detail');
+ await hit(a,'Propose swap');await save(a,'proposal');
+ await hit(a,/Describe the task/,'textbox');await a.keyboard.type('Design a photography club flyer');
+ await hit(a,/Skill Hours Spend/);await save(a,'terms');
  await a.mouse.wheel(0,1100);await a.waitForTimeout(700);await save(a,'deadline');
  // Both dialogs require confirmation. Tomorrow at 17:00 in Istanbul is 14:00 UTC.
- await a.locator('flt-semantics-placeholder').first().evaluate(el=>el.click());
- const confirmPicker=async(x,name)=>{
-  await click(a,x,580);
+ const confirmPicker=async(label,name)=>{
+  await hit(a,label);
   await save(a,name);
-  const ok=a.getByRole('button',{name:'OK',exact:true});
-  const box=await ok.boundingBox({timeout:3000});
-  await click(a,box.x+box.width/2,box.y+box.height/2);
+  await hit(a,'OK');
  };
- await confirmPicker(110,'deadline-calendar');
- await confirmPicker(285,'deadline-time');
+ await confirmPicker('Pick date','deadline-calendar');
+ await confirmPicker('Pick time','deadline-time');
  await save(a,'deadline-selected');
- await click(a,145,787);await a.mouse.wheel(0,1000);await a.waitForTimeout(600);
+ await hit(a,'Next: review the deal');await a.mouse.wheel(0,1000);await a.waitForTimeout(600);
  await save(a,'preview');
- await click(a,160,657);await save(a,'hours-request');
+ await hit(a,'Agree and send request');await save(a,'hours-request');
  const fresh=(await state(1)).deals[0];
  assert.equal(fresh.terms.mode,'hours');
  assert.equal(fresh.terms.minutes,60);
@@ -72,7 +92,7 @@ const assert = require('node:assert/strict');
  await save(b,'inbox');
  await click(b,132,211);
  await save(b,'hours-agree');
- await click(b,171,674);
+ await hit(b,'I agree to this deal');
  const updated=await state(1);
  assert.equal(updated.deals[0].status,'active');
  assert.equal(updated.wallet.available,30);
@@ -80,5 +100,10 @@ const assert = require('node:assert/strict');
  console.log('PASS new credit request visible on other phone, 60m reserved');
  assert.deepEqual(errors,[]);
  console.log('PASS two browsers, agreement, completion, wallet and chat');
+ }catch(error){
+  for(const ctx of browser.contexts()){
+   for(const p of ctx.pages())console.error(await p.locator('body').ariaSnapshot());
+  }
+  throw error;
  }finally{console.log(errors);await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)})

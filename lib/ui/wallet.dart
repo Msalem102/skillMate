@@ -20,8 +20,8 @@ extension _HourStyle on HourEvent {
   Color get color => switch (this) {
     HourEvent.earned => green,
     HourEvent.spent => orange,
-    HourEvent.reserved => blue,
-    HourEvent.returned => const Color(0xffa58adf),
+    HourEvent.reserved => const Color(0xffac9982),
+    HourEvent.returned => const Color(0xff85948a),
     HourEvent.allocation => muted,
   };
 }
@@ -111,28 +111,22 @@ class _WalletState extends State<Wallet> {
       body: scroll([
         panel(
           col([
-            txt('Available to spend', 14, FontWeight.w500, Colors.white),
-            txt(
-              duration(wallet['available']),
-              35,
-              FontWeight.w700,
-              Colors.white,
-            ),
-            txt(
-              '${duration(wallet['held'])} currently reserved',
-              13,
-              FontWeight.w400,
-              Colors.white,
-            ),
-          ]),
-          color: navy,
+            emblem(Icons.schedule_rounded),
+            gap,
+            sub('Available to spend', 15),
+            gap,
+            headline(duration(wallet['available']), 52, TextAlign.center),
+            txt('${duration(wallet['held'])} currently reserved', 14),
+          ], center: true),
+          radius: 42,
+          pad: 24,
         ),
         gap,
         OverflowBar(
           alignment: MainAxisAlignment.spaceBetween,
           overflowAlignment: OverflowBarAlignment.start,
           children: [
-            title('Statistics'),
+            headline('Statistics', 25),
             Tooltip(
               message: 'Choose a period',
               child: TextButton.icon(
@@ -146,7 +140,7 @@ class _WalletState extends State<Wallet> {
         ),
         _HourTotals(statement.totals),
         space,
-        title('Activity'),
+        headline('Activity', 25),
         gap,
         if (statement.entries.isEmpty)
           month == null
@@ -186,7 +180,9 @@ class _HourTotals extends StatelessWidget {
           ExcludeSemantics(
             child: LinearProgressIndicator(
               value: largest == 0 ? 0 : item.value / largest,
-              color: item.key.color,
+              color: item.key == HourEvent.earned
+                  ? c.colors.primary
+                  : item.key.color,
               backgroundColor: c.line,
               minHeight: 6,
               borderRadius: BorderRadius.circular(6),

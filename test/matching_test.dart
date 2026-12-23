@@ -170,6 +170,35 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('featured swap opens an editable draft with the right listing', (
+    t,
+  ) async {
+    await open(t, [video, design]);
+    await tap(t, find.text('All skills'));
+    expect(find.text('View swap'), findsNothing);
+    expect(find.text('New on campus'), findsOneWidget);
+    await tap(t, find.text('For you'));
+    await tap(t, find.text('View swap'));
+    await tap(t, find.text('Propose swap'));
+    final draft = t.widget<Proposal>(find.byType(Proposal));
+    expect(draft.initial, 'swap');
+    expect(draft.swapOffer, video);
+    expect(draft.offer, design);
+    expect(store.rows('deals'), isEmpty);
+  });
+
+  testWidgets(
+    'when multiple skills fit, the student chooses which to propose',
+    (t) async {
+      final other = listing('e', 'me', 'English conversation', 'Logo design');
+      await open(t, [video, design, other]);
+      await tap(t, find.text('Choose a skill'));
+      expect(find.text('Propose swap'), findsNWidgets(2));
+      await tap(t, find.text('Propose swap').last);
+      expect(t.widget<Proposal>(find.byType(Proposal)).swapOffer, other);
+    },
+  );
+
   testWidgets('Matches filters, reflects refreshed listings and resets', (
     t,
   ) async {
