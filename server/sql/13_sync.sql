@@ -40,6 +40,8 @@ begin
 end $$;
 create or replace trigger hide_listing after update of active on offers
  for each row when (old.active and not new.active) execute function sm.invalidate_cache();
+create or replace trigger forget_listing after delete on offers
+ for each row execute function sm.invalidate_cache();
 create or replace trigger forget_saved after delete on saved for each row execute function sm.invalidate_cache();
 create or replace trigger forget_account after update of auth_id on profiles
  for each row when (new.auth_id is null) execute function sm.invalidate_cache();

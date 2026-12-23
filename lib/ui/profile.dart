@@ -33,6 +33,57 @@ Widget stats(BuildContext c, RowData p) {
   );
 }
 
+Future<bool> deleteSkill(BuildContext c, RowData offer) async {
+  final linked = store.rows('deals').any((d) => d['offer'] == offer['id']);
+  final archived = offer['active'] == false;
+  final approved = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      scrollable: true,
+      title: title(linked ? 'This skill has request history' : 'Delete skill?'),
+      content: Text(
+        linked
+            ? '“${offer['title']}” must stay linked to its requests. '
+                  '${archived ? 'It’s already hidden from Explore.' : 'Archive it to hide it from Explore and stop new requests.'}'
+            : '“${offer['title']}”, its work samples and all bookmarks for it '
+                  'will be permanently deleted. This cannot be undone.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: Text(linked && archived ? 'Close' : 'Cancel'),
+        ),
+        if (!linked || !archived)
+          FilledButton(
+            style: linked
+                ? null
+                : FilledButton.styleFrom(
+                    backgroundColor: d.colors.error,
+                    foregroundColor: d.colors.onError,
+                  ),
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(linked ? 'Archive skill' : 'Delete permanently'),
+          ),
+      ],
+    ),
+  );
+  if (approved != true || !c.mounted) return false;
+  final id = await act(c, linked ? 'archive' : 'delete_offer', {
+    'id': offer['id'],
+    'revision': offer['revision'],
+  });
+  if (id == null || !c.mounted) return false;
+  toast(c, linked ? 'Skill archived.' : 'Skill deleted.');
+  return true;
+}
+
+Widget deleteSkillButton(BuildContext c, RowData offer) => IconButton(
+  tooltip: 'Delete skill',
+  color: c.colors.error,
+  onPressed: store.busy ? null : () => deleteSkill(c, offer),
+  icon: const Icon(Icons.delete_outline_rounded, size: 21),
+);
+
 class Profile extends StatelessWidget {
   const Profile(this.tab, {super.key});
   final ValueChanged<int> tab;
@@ -120,6 +171,7 @@ class Profile extends StatelessWidget {
                 ]),
               ),
               txt('Edit', 13, FontWeight.w600, c.colors.primary),
+              deleteSkillButton(c, o),
             ],
           ),
           pad: 12,
@@ -149,6 +201,7 @@ class Profile extends StatelessWidget {
                   onPressed: store.busy ? null : () => restore(c, o),
                   child: const Text('Restore'),
                 ),
+                deleteSkillButton(c, o),
               ],
             ),
             pad: 12,

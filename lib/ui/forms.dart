@@ -363,7 +363,7 @@ class _OfferFormState extends State<OfferForm> with Inputs {
         o.isEmpty ? 'Publish my skill' : 'Save changes',
         loading ? null : save,
       ),
-      if (o.isNotEmpty)
+      if (o.isNotEmpty) ...[
         TextButton(
           onPressed: () async {
             if (!await confirm(
@@ -382,6 +382,17 @@ class _OfferFormState extends State<OfferForm> with Inputs {
           },
           child: const Text('Archive skill'),
         ),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: c.colors.error),
+          onPressed: loading || store.busy
+              ? null
+              : () async {
+                  if (await deleteSkill(c, o) && c.mounted) Navigator.pop(c);
+                },
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: const Text('Delete skill'),
+        ),
+      ],
     ]),
   );
 }

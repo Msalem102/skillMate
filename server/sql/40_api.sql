@@ -30,11 +30,11 @@ begin
  end if;
  if not exists(select from profiles where id=me) then raise exception 'Complete your profile first.'; end if;
  -- Lock the current offer and compare it with the version the owner opened.
- if op in ('archive','restore') or (op='offer' and p ? 'id') then
+ if op in ('archive','restore','delete_offer') or (op='offer' and p ? 'id') then
    target:=(p->>'id')::uuid;
    select * into previous_offer from offers where id=target and owner=me for update;
    if not found then raise exception 'Offer unavailable.'; end if;
-   if not previous_offer.active and op<>'restore' then
+   if not previous_offer.active and op not in ('restore','delete_offer') then
      raise exception 'Offer archived. Restore it from your profile before editing.';
    end if;
    if previous_offer.revision::text is distinct from p->>'revision' then
@@ -99,6 +99,15 @@ begin
    -- A delayed tap on an earlier notice must never clear a newer edit.
    target:=(p->>'id')::uuid;
    delete from offer_notices where id=target and recipient=me;
+ elsif op='delete_offer' then
+   -- Request creation and bookmarking take a shared lock on the same offer.
+   -- Keep every request, including cancelled and completed ones, intact.
+   if exists(select from deals where offer=target) then
+     raise exception 'This skill has request history and cannot be deleted. You can keep it archived.';
+   end if;
+   delete from saved where offer=target;
+   delete from samples where offer=target;
+   delete from offers where id=target and owner=me;
  elsif op in ('archive','restore') then
    if op='restore' and previous_offer.active then raise exception 'Offer is already published.'; end if;
    update offers set active=(op='restore'),revision=revision+1 where id=target;

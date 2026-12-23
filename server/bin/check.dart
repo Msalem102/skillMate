@@ -222,6 +222,13 @@ Future<void> main() async {
     final win = results.first ? a : b,
         peer = results.first ? 2 : 3,
         outsider = 5 - peer;
+    final linkedOffer = await demoOffer(peer, peer - 1);
+    final linkedVersion = {
+      'id': linkedOffer['id'],
+      'revision': linkedOffer['revision'],
+    };
+    await rejects(send(peer, 'delete_offer', linkedVersion), 'request history');
+    verify(await balance(1, 'held') == 60, 'deletion cannot disrupt a hold');
     await rejects(
       send(outsider, 'message', {'id': win, 'body': 'private'}),
       'unavailable',
@@ -239,6 +246,7 @@ Future<void> main() async {
     verify(await balance(peer) == 0, 'one vote cannot settle');
     final last = {...ref(win), 'key': key()};
     await Future.wait([rpc(peer, 'finish', last), rpc(peer, 'finish', last)]);
+    await rejects(send(peer, 'delete_offer', linkedVersion), 'request history');
     verify(
       await balance(peer) == 60 && await balance(1, 'held') == 0,
       'simultaneous duplicate completion pays once',
@@ -335,6 +343,20 @@ Future<void> main() async {
     final archive = {'id': o, 'revision': 1};
     await rejects(send(3, 'archive', archive), 'unavailable');
     await send(1, 'archive', archive);
+    await rejects(send(1, 'delete_offer', archive), 'Offer changed');
+    final ownerState = await rpc(1, 'state', {'version': 2});
+    await send(1, 'delete_offer', {'id': o, 'revision': 2});
+    final refreshed = await rpc(1, 'state', {
+      'version': 2,
+      'generation': ownerState['generation'],
+      'since': ownerState['since'],
+    });
+    verify(
+      refreshed['generation'] != ownerState['generation'] &&
+          !(refreshed['offers'] as List).any((row) => row['id'] == o),
+      'deleting an archived skill refreshes the owner’s private list',
+    );
+    await rejects(send(1, 'restore', {'id': o, 'revision': 2}), 'unavailable');
     await rejects(
       pool.runTx((tx) async {
         await tx.execute('set local role authenticated');
@@ -674,7 +696,28 @@ Future<void> checkOfferVersions() async {
         (await images(1)).single == (winner == 'Logo A' ? sample : replacement),
     'concurrent edits keep exactly one matching title and gallery',
   );
-  await send(1, 'archive', version(latest));
+  await send(2, 'save', {'id': id, 'value': true});
+  await rejects(send(2, 'delete_offer', version(latest)), 'unavailable');
+  await rejects(send(1, 'delete_offer', version(cleared)), changed);
+  await rejects(send(1, 'delete_offer', {'id': id}), changed);
+  verify(
+    await visible() && (await images(1)).length == 1,
+    'failed deletions preserve the listing and sample',
+  );
+  final before = await rpc(3, 'state', {'version': 2});
+  final deletion = {...version(latest), 'key': key()};
+  await rpc(1, 'delete_offer', deletion);
+  final retry = await rpc(1, 'delete_offer', deletion);
+  final after = await rpc(3, 'state', {'version': 2});
+  verify(
+    retry == id &&
+        before['generation'] != after['generation'] &&
+        !await visible() &&
+        (await images(1)).isEmpty &&
+        !((await rpc(2, 'state', {}))['saved'] ?? []).contains(id),
+    'deleting a published skill clears samples and bookmarks, refreshes other students and tolerates retries',
+  );
+  await rejects(send(1, 'offer', latest), 'unavailable');
 }
 
 Future<void> checkHoldReviews() async {
